@@ -1,0 +1,47 @@
+"""Shared settings for SiteGuard. Every module imports values from here.
+Change a value here instead of hard-coding it in your own file."""
+
+# --- Input ---------------------------------------------------------------
+VIDEO_SOURCE = "videos/test1.mp4"   # a video file, 0 for webcam, or an rtsp:// URL
+CAMERA = "cam1"                     # camera name used in zones.json and the database
+
+# --- Detection (Vedh) ----------------------------------------------------
+MODEL_PATH = "models/ppe.pt"        # our trained YOLOv8 model
+FALLBACK_MODEL = "yolov8n.pt"       # stock model (persons only) used until ppe.pt exists
+CONF = 0.4                          # minimum confidence for a detection
+IMGSZ = 480                         # image size given to YOLO (smaller = faster)
+FRAME_SKIP = 2                      # process every Nth frame
+
+# Our dataset's class names -> the contract's keys (case-insensitive).
+# Add names here if Vedh's dataset uses different ones.
+CLASS_MAP = {
+    "person": "persons", "worker": "persons",
+    "helmet": "helmets", "hardhat": "helmets", "hard-hat": "helmets",
+    "vest": "vests", "safety vest": "vests", "safety-vest": "vests",
+    "no-hardhat": "no_helmets", "no-helmet": "no_helmets", "head": "no_helmets",
+    "no-safety vest": "no_vests", "no-vest": "no_vests",
+}
+
+# --- Rules (Dheeraj) -----------------------------------------------------
+PERSIST_SEC = 3.0         # a PPE violation must last this long before an alert
+ZONE_PERSIST_SEC = 0.5    # danger-zone entry must last this long
+COOLDOWN_SEC = 60.0       # do not alert the same worker for the same thing again within this time
+FORGET_SEC = 10.0         # forget a worker ID not seen for this long
+MIN_PERSON_HEIGHT = 60    # ignore people smaller than this (pixels): too far to judge PPE
+HEAD_FRAC = 0.25          # top 25% of the person box is the head region
+TORSO_FRAC = (0.25, 0.65) # 25%-65% of the box height is the torso region
+VEST_MIN_OVERLAP = 0.30   # a vest must cover 30% of the torso region
+
+# --- Alerts (Yashwanth) --------------------------------------------------
+LANGS = ["kn", "hi"]      # voice alert languages, played in this order
+AUDIO_DIR = "audio"
+TELEGRAM_TYPES = ["zone", "fall"]   # only these send a phone alert
+
+# --- Storage ---------------------------------------------------------------
+DB_PATH = "siteguard.db"
+SNAP_DIR = "snapshots"
+ZONES_FILE = "zones.json"
+LIVE_FRAME = "snapshots/latest.jpg"   # main.py saves the current frame here every second
+
+# --- Safety score (Shashank) ---------------------------------------------
+SCORE_PENALTY = {"no_vest": 2, "no_helmet": 3, "zone": 5, "fall": 10}

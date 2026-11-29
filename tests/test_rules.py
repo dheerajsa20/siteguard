@@ -1,0 +1,70 @@
+"""Run with:  python -m pytest tests -q"""
+import os
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+import config  # noqa: E402
+import rules   # noqa: E402
+
+PERSON = (7, 100, 100, 200, 400)          # id 7, box 100x300
+HELMET_ON_HEAD = (130, 100, 170, 140, 0.9)
+VEST_ON_TORSO = (100, 180, 200, 290, 0.9)
+
+
+def det(helmets=(), vests=(), persons=(PERSON,)):
+    return {"persons": list(persons), "helmets": list(helmets), "vests": list(vests), "ppe_model": True}
+
+
+def setup_function():
+    rules.reset()
+
+
+def test_safe_worker_has_no_violation():
+    cur = rules.current_violations(det([HELMET_ON_HEAD], [VEST_ON_TORSO]))
+    assert cur[7]["types"] == set()
+
+
+def test_missing_helmet_and_vest():
+    cur = rules.current_violations(det())
+    assert cur[7]["types"] == {"no_helmet", "no_vest"}
+
+
+def test_helmet_on_ground_does_not_count():
+    cur = rules.current_violations(det([(130, 380, 170, 400, 0.9)], [VEST_ON_TORSO]))
+    assert "no_helmet" in cur[7]["types"]
+
+
+def test_person_only_model_skips_ppe_checks():
+    cur = rules.current_violations({"persons": [PERSON], "ppe_model": False})
+    assert cur[7]["types"] == set()
+
+
+def test_zone_uses_feet_point():
+    zone_at_feet = [[[90, 380], [210, 380], [210, 420], [90, 420]]][0]
+    zone_at_head = [[90, 90], [210, 90], [210, 130], [90, 130]]
+    d = det([HELMET_ON_HEAD], [VEST_ON_TORSO])
+    assert "zone" in rules.current_violations(d, None, [zone_at_feet])[7]["types"]
+    assert "zone" not in rules.current_violations(d, None, [zone_at_head])[7]["types"]
+
+
+def test_alert_only_after_persistence_and_once_per_cooldown():
+    d = det([], [VEST_ON_TORSO])            # helmet missing
+    fired = []
+    t = 1000.0
+    for step in range(50):                  # 5 seconds at 10 checks per second
+        fired += [(round(t - 1000, 1), v["type"]) for v in rules.check(d, None, [], t)]
+        t += 0.1
+    assert len(fired) == 1
+    assert fired[0][1] == "no_helmet"
+    assert fired[0][0] >= config.PERSIST_SEC
+
+
+def test_short_violation_is_ignored():
+    t = 1000.0
+    for _ in range(10):                     # 1 second without helmet
+        assert rules.check(det([], [VEST_ON_TORSO]), None, [], t) == []
+        t += 0.1
+    for _ in range(40):                     # helmet back on
+        assert rules.check(det([HELMET_ON_HEAD], [VEST_ON_TORSO]), None, [], t) == []
+        t += 0.1
