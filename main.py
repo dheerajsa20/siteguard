@@ -160,6 +160,7 @@ def main(argv=None):
             reader.stop()
         cap.release()
         cv2.destroyAllWindows()
+        alerts.flush(5)                # let the last snapshots/database rows finish writing
         secs = time.time() - t_start
         print(f"\n[main] {n_frames} frames, {n_processed} processed in {secs:.1f}s "
               f"({n_processed / max(secs, 1e-6):.1f} processed/s)")

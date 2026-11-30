@@ -34,8 +34,14 @@ VEST_MIN_OVERLAP = 0.30   # a vest must cover 30% of the torso region
 
 # --- Alerts (Yashwanth) --------------------------------------------------
 LANGS = ["kn", "hi"]      # voice alert languages, played in this order
-AUDIO_DIR = "audio"
+                          # (later: add "ta" for Tamil and "or" for Odia, after recording the clips)
+AUDIO_DIR = "audio"       # siren.wav and {helmet,vest,zone,fall}_{lang}.wav
+SOUND_ENABLED = True      # False = no sound at all (e.g. in a quiet room)
 TELEGRAM_TYPES = ["zone", "fall"]   # only these send a phone alert
+ENV_FILE = ".env"         # holds TELEGRAM_TOKEN and TELEGRAM_CHAT_ID (never commit it)
+TELEGRAM_TIMEOUT = 10     # seconds to wait for Telegram before giving up
+TELEGRAM_RETRY_SEC = 60   # retry failed Telegram sends this often
+TELEGRAM_RETRY_MAX = 20   # keep at most this many failed sends (oldest dropped)
 
 # --- Storage ---------------------------------------------------------------
 DB_PATH = "siteguard.db"

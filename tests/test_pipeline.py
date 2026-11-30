@@ -46,10 +46,15 @@ def sandbox(tmp_path, monkeypatch):
     monkeypatch.setattr(config, "LIVE_FRAME", str(tmp_path / "snapshots" / "latest.jpg"))
     monkeypatch.setattr(config, "ZONES_FILE", str(zones_file))
     monkeypatch.setattr(detector, "detect", fake_detector.detect)
-    db.close() if hasattr(db, "close") else setattr(db, "_conn", None)
+    monkeypatch.setattr(config, "SOUND_ENABLED", False)   # no sirens from the speaker during tests
+    alerts.reset()
+    alerts._telegram = False                              # never send real Telegram messages from tests
+    db.close()
     rules.reset()
     yield tmp_path
-    db.close() if hasattr(db, "close") else setattr(db, "_conn", None)
+    alerts.flush(5)
+    alerts.reset()
+    db.close()
 
 
 def _wait_for_rows(path, n, timeout=15.0):
