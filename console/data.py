@@ -506,5 +506,7 @@ def health():
                   "name": os.path.basename(config.MODEL_PATH) if ppe else config.FALLBACK_MODEL,
                   "description": "PPE model (helmets and vests)" if ppe else "Stock model: people only, no PPE checks"},
         "telegram_configured": telegram_configured(),
+        "site_name": config.SITE_NAME,
+        "live_fps": config.LIVE_FPS,
         "server_time": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
     }

@@ -103,6 +103,12 @@ def draw(frame, det, zones, active, fps):
         cv2.rectangle(frame, (x1, y1), (x2, y2), col, 2)
         label = f"ID {tid}" + (": " + ", ".join(SHORT[t] for t in sorted(types)) if types else "")
         cv2.putText(frame, label, (x1, max(15, y1 - 7)), cv2.FONT_HERSHEY_SIMPLEX, 0.55, col, 2)
+    if fps is not None:
+        draw_fps(frame, fps)
+    return frame
+
+
+def draw_fps(frame, fps):
     cv2.putText(frame, f"{fps:.1f} FPS", (10, 28), cv2.FONT_HERSHEY_SIMPLEX, 0.8, (255, 255, 255), 2)
     return frame
 
@@ -219,15 +225,15 @@ def main(argv=None):
             for tid, recent in flash.items():
                 shown_types.setdefault(tid, set()).update(t for t, until in recent.items() if until > wall)
             # the live frame for the console: boxes and labels (the console draws the zones itself)
-            live_img = draw(frame, det, zones if config.LIVE_SHOW_ZONES else [], shown_types, fps)
+            live_img = draw(frame, det, zones if config.LIVE_SHOW_ZONES else [], shown_types, None)
             if time.time() - last_live >= 1.0 / max(1, config.LIVE_FPS):
                 save_live(live_img)
                 last_live = time.time()
             # the window and the saved video also get the red zones and the colour legend
             shown = live_img
             if a.save or not a.no_display:
-                shown = live_img if config.LIVE_SHOW_ZONES else draw_zone_layer(live_img, zones)
-                shown = draw_legend(shown, show_keys=not a.no_display)
+                shown = live_img.copy() if config.LIVE_SHOW_ZONES else draw_zone_layer(live_img, zones)
+                shown = draw_legend(draw_fps(shown, fps), show_keys=not a.no_display)
             if a.save:
                 if writer is None:
                     src_fps = cap.get(cv2.CAP_PROP_FPS)

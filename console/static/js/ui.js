@@ -123,9 +123,9 @@ export function delta(change, { moreIsBad = true, unit = "" } = {}) {
   if (change === 0) return `<span class="delta delta-flat">Same as yesterday</span>`;
   const up = change > 0;
   const bad = moreIsBad ? up : !up;
-  const word = up ? "more" : "fewer";
-  const text = unit === "pts" ? `${up ? "+" : "−"}${Math.abs(change)} pts vs yesterday` : `${Math.abs(change)} ${word} than yesterday`;
-  return `<span class="delta ${bad ? "delta-bad" : "delta-good"}">${icon(up ? "arrow-up" : "arrow-down")}${text}</span>`;
+  const text = `${up ? "+" : "−"}${Math.abs(change)}${unit === "pts" ? " pts" : ""} vs yesterday`;
+  const said = `${Math.abs(change)} ${unit === "pts" ? "points" : ""} ${up ? "more" : "fewer"} than yesterday`;
+  return `<span class="delta ${bad ? "delta-bad" : "delta-good"}" aria-label="${said}">${icon(up ? "arrow-up" : "arrow-down")}${text}</span>`;
 }
 
 // ------------------------------------------------------------------ live region, toasts
