@@ -289,8 +289,9 @@ def summary(day, camera=None):
                    f"WHERE v.ts >= ? AND v.ts < ? AND COALESCE(s.status, 'open') = 'open'{cam_sql}",
                    [start, end] + cam_args)[0]["n"]
     last = _read(f"SELECT MAX(v.ts) AS ts FROM violations v WHERE 1=1{cam_sql}", cam_args)[0]["ts"]
-    fake = _read("SELECT COUNT(*) AS n FROM violations v WHERE v.ts >= ? AND v.ts < ? AND v.snapshot LIKE ?"
-                 + cam_sql, [day_range(prev)[0], end, f"%{FAKE_MARK}%"] + cam_args)[0]["n"]
+    # sample rows from scripts/fake_data.py: snapshot files named fake_* ("_" escaped: it is a LIKE wildcard)
+    fake = _read("SELECT COUNT(*) AS n FROM violations v WHERE v.ts >= ? AND v.ts < ? AND v.snapshot LIKE ? ESCAPE '\\'"
+                 + cam_sql, [day_range(prev)[0], end, "%/" + FAKE_MARK.replace("_", "\\_") + "%"] + cam_args)[0]["n"]
     mtime, age = live_frame_info()
     return {
         "date": day.isoformat(), "camera": camera,

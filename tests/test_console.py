@@ -302,3 +302,22 @@ def test_empty_and_missing_database(tmp_path, monkeypatch):
         os.remove(config.DB_PATH)                                   # deleted while running
         assert client.get("/api/summary").status_code == 200
         assert client.get("/api/health").json()["database_ok"] is True
+
+
+def test_fake_data_is_realistic_labelled_and_removable(env):
+    import importlib
+    sys.path.insert(0, os.path.join(ROOT, "scripts"))
+    fake_data = importlib.import_module("fake_data")
+    old = env.get("/api/incidents", params={"date_from": YESTERDAY.isoformat(), "limit": 500}).json()["items"]
+    before, old_ids = len(old), {i["id"] for i in old}
+    fake_data.add(60, seed=3)
+    items = env.get("/api/incidents", params={"date_from": YESTERDAY.isoformat(), "limit": 500}).json()["items"]
+    sample = [i for i in items if i["id"] not in old_ids]
+    assert len(sample) == 60 and len(items) == before + 60 and all(i["fake"] for i in sample)
+    assert {i["status"] for i in sample} >= {"open", "resolved"}            # older ones were handled
+    assert all(i["snapshot"] for i in sample)
+    assert all(i["ts"] <= datetime.now().strftime("%Y-%m-%d %H:%M:%S") for i in sample)   # nothing in the future
+    assert fake_data.clear() == 61                                  # the 60 + the fixture's sample row
+    conn = sqlite3.connect(config.DB_PATH)
+    assert conn.execute("SELECT COUNT(*) FROM incident_status").fetchone()[0] == 0
+    assert env.get("/api/incidents", params={"date_from": YESTERDAY.isoformat()}).json()["total"] == before - 1

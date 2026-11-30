@@ -25,15 +25,19 @@
 **Laptop**
 - [ ] Charger packed. Power mode *Best performance*. Sleep and screen-off set to *Never* while plugged in.
 - [ ] Windows Update paused; notifications off (Focus assist / Do not disturb).
-- [ ] Full rehearsal: `run_demo.bat`, leave it running **30 minutes**, check it is still smooth and the dashboard updates.
-- [ ] Rehearse **offline**: Wi-Fi off, `run_demo.bat` still works (only Telegram stops).
+- [ ] Full rehearsal: `run_console.bat`, leave it running **30 minutes**, check it is still smooth and the console updates
+      (new incidents appear in the feed, the health pill says **Live**).
+- [ ] Rehearse **offline**: Wi-Fi off, `run_console.bat` still works (only Telegram stops).
+- [ ] Zones drawn on the console's **Zones** screen for the demo video and saved.
+- [ ] Browser: Chrome or Edge, zoom 100%; decide dark or light theme for the room's lighting; turn the console's
+      chime on (speaker icon) if you want a sound in the browser as well as the voice alerts.
 - [ ] Decide the dashboard history: empty (`python -c "import db; print(db.clear_all())"`) or with example
       history (`python scripts\fake_data.py`, remove later with `--clear`).
 
 ## 10 minutes before
 
 - [ ] Laptop on charger, speaker connected, volume up; close every other app.
-- [ ] Start `run_demo.bat`. The dashboard opens at http://localhost:8501; press F11 for full screen.
+- [ ] Start `run_console.bat`. The console opens at http://localhost:8000; press F11 for full screen.
 - [ ] Live view shows "Last update" with the current time (no "No new data" warning).
 - [ ] One alert happens and you hear it; it appears in the table and snapshots.
 - [ ] Phone with Telegram unlocked on the table; hotspot on if needed.
@@ -49,6 +53,7 @@
 | Very slow | `config.py`: `FRAME_SKIP = 3`, `IMGSZ = 320`; close other apps; plug in the charger |
 | No sound | Check speaker/volume; switch to laptop speakers; explain the voice alerts with `audio\` files |
 | No Telegram | Hotspot on; failed photos are retried every 60 s automatically. Otherwise show an earlier screenshot |
-| Dashboard empty or stuck | Close its window and run `streamlit run dashboard.py` again; reload the browser page |
-| Dashboard needs data quickly | `python scripts\fake_data.py` (clearly marked FAKE DATA in the images) |
+| Console empty or stuck | Reload the page (F5); if that fails, Ctrl+C in its window and `python -m console` again |
+| Console will not start | Use the fallback: `run_demo.bat` (Streamlit dashboard) |
+| Console needs data quickly | `python scripts\fake_data.py` (marked "Sample" in the console and SAMPLE DATA in the images); remove with `--clear` |
 | `main.py` crashed | Run `run_demo.bat` again; note the last lines of the error for later |
