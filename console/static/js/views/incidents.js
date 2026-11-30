@@ -39,20 +39,22 @@ export async function mount(root, ctx) {
       <div><h1>Incidents</h1><p id="inc-sub">Loading…</p></div>
       <div class="btn-group"><a class="btn" id="csv" href="#" download>${icon("download")}Download CSV</a></div>
     </div>
-    <div class="card filters" role="search" aria-label="Filter incidents">
+    <div class="card filters" role="search" aria-label="Filter incidents" id="filters">
+      <button class="btn btn-sm filters-toggle" id="filters-toggle" type="button" aria-expanded="false" aria-controls="filters">
+        ${icon("filter", "icon icon-sm")}<span id="filters-toggle-text">More filters</span></button>
       <div class="filter-row">
         <div class="field grow"><label for="inc-search">Search</label>
           <div class="input-icon">${icon("search")}<input id="inc-search" class="input" type="search" maxlength="40"
             placeholder="Worker number, e.g. 14   ( / )" value="${esc(f.q)}"></div></div>
-        <div class="field"><label for="inc-from">From</label><input id="inc-from" class="input" type="date" value="${esc(f.from)}" max="${todayISO()}"></div>
-        <div class="field"><label for="inc-to">To</label><input id="inc-to" class="input" type="date" value="${esc(f.to)}" max="${todayISO()}"></div>
-        <div class="field"><span class="field-label" id="preset-l">Quick range</span>
+        <div class="field filter-extra"><label for="inc-from">From</label><input id="inc-from" class="input" type="date" value="${esc(f.from)}" max="${todayISO()}"></div>
+        <div class="field filter-extra"><label for="inc-to">To</label><input id="inc-to" class="input" type="date" value="${esc(f.to)}" max="${todayISO()}"></div>
+        <div class="field filter-extra"><span class="field-label" id="preset-l">Quick range</span>
           <div class="btn-group" role="group" aria-labelledby="preset-l">
             <button class="btn btn-sm" data-preset="today">Today</button>
             <button class="btn btn-sm" data-preset="7">7 days</button>
             <button class="btn btn-sm" data-preset="30">30 days</button></div></div>
       </div>
-      <div class="filter-row">
+      <div class="filter-row filter-extra">
         <div class="field"><span class="field-label" id="type-l">Violation</span>
           <div class="btn-group" role="group" aria-labelledby="type-l">${TYPES.map((t) => `
             <button class="btn btn-sm type-toggle sev-${TYPE_META[t].severity}" data-type="${t}" aria-pressed="${f.types.includes(t)}">
@@ -122,6 +124,10 @@ export async function mount(root, ctx) {
   const loadSoon = debounce(() => { f.page = 0; load(); }, 250);
 
   // ---------------------------------------------------------------- rendering
+  function activeFilters() {
+    return f.types.length + (f.status ? 1 : 0) + (f.from !== state.date || f.to !== state.date ? 1 : 0);
+  }
+
   function rangeText() {
     if (f.from === f.to) return f.from === todayISO() ? "today" : `on ${f.from}`;
     return `from ${f.from} to ${f.to}`;
@@ -129,6 +135,9 @@ export async function mount(root, ctx) {
 
   function renderTable() {
     const { items, total } = data;
+    const n = activeFilters();
+    $("#filters-toggle-text", root).textContent = $("#filters", root).classList.contains("open")
+      ? "Fewer filters" : `More filters${n ? ` (${n} active)` : ""}`;
     $("#inc-sub", root).textContent = `${num(total)} incident${total === 1 ? "" : "s"} ${rangeText()}` +
       (state.camera ? ` · ${state.camera}` : " · all cameras");
     const filtered = f.types.length || f.status || f.q;
@@ -255,6 +264,13 @@ export async function mount(root, ctx) {
     load();
   }
 
+  $("#filters-toggle", root).addEventListener("click", (e) => {
+    const box = $("#filters", root);
+    const open = box.classList.toggle("open");
+    e.currentTarget.setAttribute("aria-expanded", String(open));
+    const n = activeFilters();
+    $("#filters-toggle-text", root).textContent = open ? "Fewer filters" : `More filters${n ? ` (${n} active)` : ""}`;
+  });
   $("#inc-search", root).addEventListener("input", (e) => { f.q = e.target.value; loadSoon(); });
   $("#inc-from", root).addEventListener("change", (e) => { f.from = e.target.value || state.date; loadSoon(); });
   $("#inc-to", root).addEventListener("change", (e) => { f.to = e.target.value || state.date; loadSoon(); });

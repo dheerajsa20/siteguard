@@ -152,7 +152,7 @@ p { max-width: 70ch; }
 
 @media (max-width: 760px) {
   :root { --topbar-h: 56px; }
-  .app { grid-template-columns: minmax(0, 1fr); padding-bottom: 64px; }
+  .app { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); padding-bottom: 64px; }
   .topbar { padding-right: var(--s-3); gap: var(--s-2); }
   .brand { padding-left: var(--s-3); }
   .brand-name { display: none; }

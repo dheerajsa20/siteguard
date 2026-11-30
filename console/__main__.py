@@ -52,7 +52,9 @@ def main():
     print(f"SiteGuard console: {url}   (Ctrl+C to stop)")
     if not a.no_browser:
         threading.Thread(target=open_browser_when_ready, args=(url, a.host, a.port), daemon=True).start()
-    uvicorn.run("console.server:app", host=a.host, port=a.port, log_level="warning")
+    # the live stream and live events never end by themselves: without a time limit, Ctrl+C would
+    # wait for every open browser tab to close before the server stops
+    uvicorn.run("console.server:app", host=a.host, port=a.port, log_level="warning", timeout_graceful_shutdown=2)
 
 
 if __name__ == "__main__":

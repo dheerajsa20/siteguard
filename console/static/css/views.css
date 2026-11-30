@@ -54,7 +54,7 @@
 @media (prefers-reduced-motion: reduce) { .live-card.alarm { animation: none; box-shadow: 0 0 0 3px var(--critical); } }
 .live-head-title { display: flex; align-items: center; gap: var(--s-3); min-width: 0; }
 .live-media {
-  position: relative; aspect-ratio: 16 / 9; background: #070B14;
+  position: relative; aspect-ratio: 16 / 9; max-height: 62vh; background: #070B14;
   display: grid; place-items: center; overflow: hidden;
 }
 .live-media img.stream { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
@@ -125,9 +125,13 @@
 .pager { display: flex; align-items: center; justify-content: space-between; gap: var(--s-3); flex-wrap: wrap; }
 .new-pill { margin: 0 auto var(--s-3); display: flex; border-color: var(--accent); color: var(--text); animation: feed-in var(--dur) var(--ease); }
 @media (max-width: 1100px) { .hide-narrow { display: none; } }
+.filters-toggle { display: none; justify-self: start; }
 @media (max-width: 760px) {
   .incidents-table { max-height: none; }
   .filter-reset { margin-left: 0; }
+  .filters { gap: var(--s-3); padding: var(--s-3); }
+  .filters-toggle { display: inline-flex; order: 2; }
+  .filters:not(.open) .filter-extra { display: none; }
 }
 
 /* incident drawer */
@@ -239,3 +243,7 @@
 }
 .settings-bar p { display: flex; align-items: center; gap: 6px; }
 @media (max-width: 760px) { .settings-bar { bottom: 72px; } }
+
+/* code inside the always-dark video areas */
+.live-state code, .zone-noframe code { background: rgb(255 255 255 / 0.14); color: #fff; }
+.pager:empty { display: none; }

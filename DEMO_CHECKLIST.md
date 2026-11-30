@@ -38,7 +38,7 @@
 
 - [ ] Laptop on charger, speaker connected, volume up; close every other app.
 - [ ] Start `run_console.bat`. The console opens at http://localhost:8000; press F11 for full screen.
-- [ ] Live view shows "Last update" with the current time (no "No new data" warning).
+- [ ] Health pill says **Live** and the live view's clock shows the current time (no "Detector stopped" banner).
 - [ ] One alert happens and you hear it; it appears in the table and snapshots.
 - [ ] Phone with Telegram unlocked on the table; hotspot on if needed.
 - [ ] Know who explains what: detection, zones, falls, voice alerts, dashboard.
@@ -47,8 +47,8 @@
 
 | Problem | What to do |
 | --- | --- |
-| Webcam fails or no people to film | Close the window, run `run_demo.bat` (plays `videos\demo.mp4` in a loop) |
-| `demo.mp4` will not open | Copy the backup from the USB stick; or `run_demo.bat videos\other.mp4` |
+| Webcam fails or no people to film | Stop both windows, run `run_console.bat` (plays `videos\demo.mp4` in a loop) |
+| `demo.mp4` will not open | Copy the backup from the USB stick; or `run_console.bat videos\other.mp4` |
 | Everything on the laptop fails | Play `backup_demo.mp4` in VLC and show dashboard screenshots |
 | Very slow | `config.py`: `FRAME_SKIP = 3`, `IMGSZ = 320`; close other apps; plug in the charger |
 | No sound | Check speaker/volume; switch to laptop speakers; explain the voice alerts with `audio\` files |
@@ -56,4 +56,4 @@
 | Console empty or stuck | Reload the page (F5); if that fails, Ctrl+C in its window and `python -m console` again |
 | Console will not start | Use the fallback: `run_demo.bat` (Streamlit dashboard) |
 | Console needs data quickly | `python scripts\fake_data.py` (marked "Sample" in the console and SAMPLE DATA in the images); remove with `--clear` |
-| `main.py` crashed | Run `run_demo.bat` again; note the last lines of the error for later |
+| `main.py` crashed | The console shows "Detector stopped". Close that window and run `run_console.bat` again; note the last lines of the error for later |

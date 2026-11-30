@@ -10,8 +10,8 @@ Adds incidents spread over today (up to now) and yesterday:
     marked SAMPLE DATA; the console labels these incidents "Sample"
 
 Usage:
-  python scripts/fake_data.py              # add 120 sample incidents
-  python scripts/fake_data.py -n 40        # add 40
+  python scripts/fake_data.py              # add 40 sample incidents
+  python scripts/fake_data.py -n 120       # a busier site
   python scripts/fake_data.py --clear      # remove ONLY the sample incidents and images (real data is kept)
 """
 import argparse
@@ -97,7 +97,7 @@ def times_for_day(day_start, count, until, rng):
     return sorted(out)
 
 
-def add(n=120, seed=None):
+def add(n=40, seed=None):
     rng = random.Random(seed)
     db.init_db()
     now = datetime.now()
@@ -169,7 +169,7 @@ def clear():
 
 def main(argv=None):
     ap = argparse.ArgumentParser()
-    ap.add_argument("-n", type=int, default=120, help="number of sample incidents")
+    ap.add_argument("-n", type=int, default=40, help="number of sample incidents")
     ap.add_argument("--clear", action="store_true", help="remove the sample incidents and images")
     ap.add_argument("--seed", type=int, help="random seed (same data every time)")
     a = ap.parse_args(argv)
