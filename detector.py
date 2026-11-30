@@ -1,51 +1,112 @@
 """Detection + tracking (owner: Vedh).
 
-STARTER VERSION: works now so the team can test.
-- If models/ppe.pt exists, it detects persons, helmets and vests.
+detect(frame) runs YOLOv8 with ByteTrack and returns the shared contract:
+  {'persons': [(track_id, x1, y1, x2, y2)], 'helmets': [(x1, y1, x2, y2, conf)],
+   'vests': [...], 'no_helmets': [...], 'no_vests': [...], 'ppe_model': bool}
+
+- If models/ppe.pt exists it detects persons, helmets and vests (our trained model).
 - Otherwise it uses stock yolov8n.pt and detects persons only (no PPE checks).
-Vedh: improve this file (GPU, class names, testing) but keep detect()'s output format.
+- The model is loaded the first time detect() is called (or by load_model()).
+- Uses the GPU with half precision (FP16) only when CUDA is available.
+
+Self-test:
+  python detector.py --source videos/test1.mp4
+  python detector.py --source 0                                  # webcam
+  python detector.py --source videos/test1.mp4 --save out.mp4 --no-display
 """
 import os
 
 import config
 
-model = None
-PPE_MODEL = False
-try:
-    from ultralytics import YOLO
-    if os.path.exists(config.MODEL_PATH):
-        model = YOLO(config.MODEL_PATH)
-        PPE_MODEL = True
-    else:
-        print(f"[detector] {config.MODEL_PATH} not found -> using {config.FALLBACK_MODEL} (persons only)")
-        model = YOLO(config.FALLBACK_MODEL)      # downloads automatically the first time
-    print("[detector] model classes:", model.names)
-except Exception as e:                            # noqa: BLE001
-    print(f"[detector] YOLO not available ({e}). detect() will return nothing.")
+model = None          # the YOLO model, loaded by load_model()
+PPE_MODEL = False     # True when our trained PPE model is in use
+_load_failed = False  # so we only try (and print the error) once
 
 try:
     import torch
-    DEVICE = 0 if torch.cuda.is_available() else "cpu"
+    CUDA = torch.cuda.is_available()
 except Exception:                                 # noqa: BLE001
-    DEVICE = "cpu"
+    CUDA = False
+DEVICE = 0 if CUDA else "cpu"                     # 0 = first GPU
 
 
-def _key(class_name):
+def _precision_args():
+    """Half precision (FP16) on the GPU only. Older Ultralytics calls it half=True,
+    newer versions (8.4+) call it quantize=16 and warn about 'half' on every frame."""
+    if DEVICE == "cpu":
+        return {}                                 # CPU always runs in full precision
+    try:
+        from ultralytics.cfg import DEFAULT_CFG_DICT
+        if "quantize" in DEFAULT_CFG_DICT:
+            return {"quantize": 16}
+    except Exception:                             # noqa: BLE001
+        pass
+    return {"half": True}
+
+
+def check_classes(names, ppe_model):
+    """Compare the model's class names with config.CLASS_MAP.
+    Returns (mapped, unmapped): mapped is {class name: contract key}."""
+    mapped, unmapped = {}, []
+    for name in names.values():
+        key = _key(name, ppe_model)
+        if key:
+            mapped[name] = key
+        else:
+            unmapped.append(name)
+    return mapped, unmapped
+
+
+def _key(class_name, ppe_model=None):
+    """Our class name -> contract key ('persons', 'helmets', ...) or None to ignore it."""
+    ppe_model = PPE_MODEL if ppe_model is None else ppe_model
     name = class_name.lower().strip()
-    if not PPE_MODEL:
+    if not ppe_model:                             # stock COCO model: only people matter
         return "persons" if name == "person" else None
     return config.CLASS_MAP.get(name)
+
+
+def load_model():
+    """Load the model once. Safe to call many times. Returns the model or None."""
+    global model, PPE_MODEL, _load_failed
+    if model is not None or _load_failed:
+        return model
+    try:
+        from ultralytics import YOLO
+        if os.path.exists(config.MODEL_PATH):
+            model, PPE_MODEL = YOLO(config.MODEL_PATH), True
+            print(f"[detector] loaded PPE model {config.MODEL_PATH}")
+        else:
+            print(f"[detector] {config.MODEL_PATH} not found -> using {config.FALLBACK_MODEL} (persons only)")
+            model, PPE_MODEL = YOLO(config.FALLBACK_MODEL), False   # downloads the first time
+    except Exception as e:                        # noqa: BLE001
+        _load_failed = True
+        print(f"[detector] YOLO not available ({e}). detect() will return nothing.")
+        return None
+
+    print(f"[detector] device: {'GPU (CUDA, half precision)' if CUDA else 'CPU'}")
+    print(f"[detector] model classes: {model.names}")
+    mapped, unmapped = check_classes(model.names, PPE_MODEL)
+    if PPE_MODEL:
+        print(f"[detector] class mapping: {mapped}")
+        if unmapped:
+            print(f"[detector] WARNING: these classes are not in config.CLASS_MAP and will be ignored: "
+                  f"{unmapped}. Add them to CLASS_MAP if they mean person/helmet/vest.")
+        if "persons" not in mapped.values():
+            print("[detector] WARNING: no class maps to 'persons'. Without people nothing can be checked!")
+    return model
 
 
 def detect(frame):
     """Contract:
     {'persons': [(track_id, x1, y1, x2, y2)], 'helmets': [(x1, y1, x2, y2, conf)],
      'vests': [...], 'no_helmets': [...], 'no_vests': [...], 'ppe_model': bool}"""
+    load_model()
     out = {"persons": [], "helmets": [], "vests": [], "no_helmets": [], "no_vests": [], "ppe_model": PPE_MODEL}
     if model is None:
         return out
     res = model.track(frame, persist=True, tracker="bytetrack.yaml", imgsz=config.IMGSZ,
-                      conf=config.CONF, device=DEVICE, half=(DEVICE != "cpu"), verbose=False)[0]
+                      conf=config.CONF, device=DEVICE, verbose=False, **_precision_args())[0]
     b = res.boxes
     if b is None or len(b) == 0:
         return out
@@ -56,37 +117,78 @@ def detect(frame):
     for (x1, y1, x2, y2), c, p, tid in zip(xyxy, cls, conf, ids):
         key = _key(model.names[int(c)])
         if key == "persons":
-            if tid is not None:
+            if tid is not None:                   # the tracker has not confirmed it yet
                 out["persons"].append((int(tid), int(x1), int(y1), int(x2), int(y2)))
         elif key:
             out[key].append((int(x1), int(y1), int(x2), int(y2), float(p)))
     return out
 
 
+def draw_detections(frame, d):
+    """Draw the boxes from detect() on the frame (used by the self-test)."""
+    import cv2
+    for tid, x1, y1, x2, y2 in d["persons"]:
+        cv2.rectangle(frame, (x1, y1), (x2, y2), (0, 200, 0), 2)
+        cv2.putText(frame, f"ID {tid}", (x1, max(15, y1 - 6)), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (0, 200, 0), 2)
+    colours = {"helmets": (255, 200, 0), "vests": (0, 160, 255), "no_helmets": (0, 0, 255), "no_vests": (0, 0, 180)}
+    for k, col in colours.items():
+        for x1, y1, x2, y2, _ in d[k]:
+            cv2.rectangle(frame, (x1, y1), (x2, y2), col, 1)
+    return frame
+
+
 if __name__ == "__main__":
     import argparse
     import time
+
     import cv2
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--source", default=config.VIDEO_SOURCE)
+
+    ap = argparse.ArgumentParser(description="Detector self-test")
+    ap.add_argument("--source", default=config.VIDEO_SOURCE, help="video file, or 0 for webcam")
+    ap.add_argument("--save", help="write the annotated video to this .mp4 file")
+    ap.add_argument("--no-display", action="store_true", help="do not open a window")
+    ap.add_argument("--max-frames", type=int, default=0, help="stop after this many frames (0 = all)")
     a = ap.parse_args()
+
     cap = cv2.VideoCapture(int(a.source) if str(a.source).isdigit() else a.source)
-    n, t0 = 0, time.time()
+    if not cap.isOpened():
+        raise SystemExit(f"Could not open {a.source}")
+    load_model()
+    writer = None
+    n, total_detect, fps = 0, 0.0, 0.0
     while True:
         ok, frame = cap.read()
         if not ok:
             break
+        t0 = time.time()
         d = detect(frame)
+        dt = time.time() - t0
+        if n > 0:                                 # the first frame includes warm-up, skip it
+            total_detect += dt
+        fps = 1.0 / max(dt, 1e-6) if fps == 0 else 0.9 * fps + 0.1 / max(dt, 1e-6)
         if n < 3:
             print(d)
-        for tid, x1, y1, x2, y2 in d["persons"]:
-            cv2.rectangle(frame, (x1, y1), (x2, y2), (0, 200, 0), 2)
-            cv2.putText(frame, f"ID {tid}", (x1, y1 - 6), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (0, 200, 0), 2)
-        for k, col in (("helmets", (255, 200, 0)), ("vests", (0, 160, 255)), ("no_helmets", (0, 0, 255))):
-            for x1, y1, x2, y2, _ in d[k]:
-                cv2.rectangle(frame, (x1, y1), (x2, y2), col, 1)
         n += 1
-        cv2.putText(frame, f"{n / (time.time() - t0):.1f} FPS", (10, 30), cv2.FONT_HERSHEY_SIMPLEX, 0.8, (255, 255, 255), 2)
-        cv2.imshow("detector test (q to quit)", frame)
-        if cv2.waitKey(1) & 0xFF == ord("q"):
+        draw_detections(frame, d)
+        cv2.putText(frame, f"{fps:.1f} FPS (detect only)", (10, 30), cv2.FONT_HERSHEY_SIMPLEX, 0.8, (255, 255, 255), 2)
+        if a.save:
+            if writer is None:
+                h, w = frame.shape[:2]
+                src_fps = cap.get(cv2.CAP_PROP_FPS) or 25
+                writer = cv2.VideoWriter(a.save, cv2.VideoWriter_fourcc(*"mp4v"), src_fps, (w, h))
+            writer.write(frame)
+        if not a.no_display:
+            cv2.imshow("detector test (q to quit)", frame)
+            if cv2.waitKey(1) & 0xFF == ord("q"):
+                break
+        if a.max_frames and n >= a.max_frames:
             break
+    cap.release()
+    if writer:
+        writer.release()
+        print(f"Saved annotated video to {a.save}")
+    cv2.destroyAllWindows()
+    if n > 1:
+        print(f"{n} frames, average detect() time {1000 * total_detect / (n - 1):.1f} ms "
+              f"= {(n - 1) / max(total_detect, 1e-6):.1f} FPS (imgsz {config.IMGSZ}, "
+              f"{'GPU' if CUDA else 'CPU'})")
