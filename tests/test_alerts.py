@@ -62,6 +62,7 @@ def sandbox(tmp_path, monkeypatch):
     monkeypatch.setattr(config, "AUDIO_DIR", str(tmp_path / "audio"))
     monkeypatch.setattr(config, "SOUND_ENABLED", True)
     monkeypatch.setattr(config, "TELEGRAM_RETRY_SEC", 3600)  # no automatic retries during tests
+    monkeypatch.setitem(sys.modules, "pygame", fake_pygame())   # never play real sounds in tests
     db.close()
     db.init_db()
     alerts.reset()
