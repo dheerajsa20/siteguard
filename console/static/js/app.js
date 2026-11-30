@@ -24,14 +24,28 @@ function routeFor(pathname) {
   return TITLES[name] ? name : "notfound";
 }
 
+let shownPath = location.pathname + location.search;
+
+/** A view can refuse to be left (unsaved changes) by returning false from canLeave(). */
+function mayLeave() {
+  return !(current && current.canLeave && !current.canLeave());
+}
+
 export function navigate(path, { replace = false } = {}) {
   if (path === location.pathname + location.search) return;
+  if (!mayLeave()) return;
   history[replace ? "replaceState" : "pushState"]({}, "", path);
+  render();
+}
+
+function onPopState() {
+  if (!mayLeave()) { history.pushState({}, "", shownPath); return; }   // stay on the page
   render();
 }
 
 async function render() {
   const token = ++renderToken;
+  shownPath = location.pathname + location.search;
   const name = routeFor(location.pathname);
   for (const a of document.querySelectorAll(".rail-link")) {
     const active = a.dataset.name === name;
@@ -229,7 +243,7 @@ function boot() {
     e.preventDefault();
     navigate(a.getAttribute("href"));
   });
-  window.addEventListener("popstate", render);
+  window.addEventListener("popstate", onPopState);
   document.addEventListener("keydown", onKeydown);
 
   subscribe((changes) => {

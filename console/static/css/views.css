@@ -137,3 +137,39 @@
 .status-box { display: grid; gap: var(--s-3); padding: var(--s-4); border: 1px solid var(--border); border-radius: var(--r-lg); background: var(--surface-2); }
 .status-box .kbd { margin-left: 4px; }
 .btn-primary .kbd { background: rgb(0 0 0 / 0.12); border-color: rgb(0 0 0 / 0.25); color: var(--on-accent); }
+
+/* ------------------------------------------------------------------ zones editor */
+.zones-layout { display: grid; gap: var(--s-4); grid-template-columns: minmax(0, 1fr) 340px; align-items: start; }
+@media (max-width: 1180px) { .zones-layout { grid-template-columns: minmax(0, 1fr); } }
+.zone-stage-card { overflow: hidden; }
+.zone-stage {
+  position: relative; aspect-ratio: 16 / 9; width: 100%;
+  background-color: #070B14;
+  background-image: linear-gradient(rgb(255 255 255 / 0.05) 1px, transparent 1px), linear-gradient(90deg, rgb(255 255 255 / 0.05) 1px, transparent 1px);
+  background-size: 40px 40px;
+  user-select: none; touch-action: none;
+}
+.zone-stage img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: fill; pointer-events: none; }
+.zone-stage svg { position: absolute; inset: 0; width: 100%; height: 100%; cursor: default; }
+.zone-stage svg.is-drawing { cursor: crosshair; }
+.zone-stage svg:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+.zone-stage .z polygon { fill: rgb(255 80 80 / 0.18); stroke: #FF6B6B; stroke-width: 2; vector-effect: non-scaling-stroke; cursor: move; }
+.zone-stage .z.sel polygon { fill: rgb(239 134 0 / 0.22); stroke: #EF8600; stroke-width: 2.5; }
+.zone-stage .z.bad polygon { stroke-dasharray: 6 4; }
+.zone-stage .z text { fill: #fff; font-family: var(--font); font-weight: 600; paint-order: stroke; stroke: rgb(0 0 0 / 0.8); stroke-width: 3px; pointer-events: none; }
+.zone-stage .handle { fill: #fff; stroke: #EF8600; stroke-width: 2; vector-effect: non-scaling-stroke; cursor: grab; }
+.zone-stage .handle.on, .zone-stage .handle:focus { fill: #EF8600; stroke: #fff; outline: none; }
+.zone-stage .handle.first { fill: #EF8600; }
+.zone-stage .mid { fill: rgb(239 134 0 / 0.55); stroke: #fff; stroke-width: 1.5; vector-effect: non-scaling-stroke; cursor: copy; }
+.zone-stage .drawing { fill: rgb(239 134 0 / 0.12); stroke: #EF8600; stroke-width: 2; stroke-dasharray: 6 4; vector-effect: non-scaling-stroke; }
+.zone-noframe { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: var(--s-2); text-align: center; color: #E7ECF3; padding: var(--s-5); pointer-events: none; }
+.zone-noframe p { color: #B7C2D3; max-width: 46ch; }
+.zone-list { list-style: none; padding: 0; }
+.zone-item { display: flex; align-items: center; gap: var(--s-3); padding: var(--s-2) var(--s-4); border-bottom: 1px solid var(--border); cursor: pointer; }
+.zone-item.sel { background: var(--surface-2); box-shadow: inset 3px 0 0 var(--accent); }
+.zone-swatch { width: 14px; height: 14px; border-radius: 4px; background: rgb(255 80 80 / 0.35); border: 2px solid #FF6B6B; flex: none; }
+.zone-item.sel .zone-swatch { background: rgb(239 134 0 / 0.35); border-color: #EF8600; }
+.zone-help { font-size: var(--fs-12); color: var(--text-muted); display: grid; gap: var(--s-2); }
+.zone-help strong { color: var(--text); font-size: var(--fs-14); }
+.zone-help ul { padding-left: var(--s-4); display: grid; gap: 6px; }
+.banner ul { margin: var(--s-1) 0 0 var(--s-4); }
