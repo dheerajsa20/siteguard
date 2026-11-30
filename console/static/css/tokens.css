@@ -1,0 +1,142 @@
+/* SiteGuard design tokens. Every colour pairing used for text meets WCAG AA (4.5:1);
+   checked with a contrast script for both themes. Dark is the default theme. */
+
+@font-face {
+  font-family: "Inter";
+  src: url("../fonts/InterVariable.woff2") format("woff2");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+:root,
+[data-theme="dark"] {
+  color-scheme: dark;
+
+  /* surfaces: deep navy-charcoal, never pure black */
+  --bg: #0B1220;
+  --surface-1: #111A2B;        /* cards */
+  --surface-2: #172338;        /* hover, raised rows */
+  --surface-3: #1D2B43;        /* inputs, pressed */
+  --overlay: rgb(4 8 16 / 0.62);
+  --border: #23324B;
+  --border-strong: #31445F;
+
+  /* text */
+  --text: #E7ECF3;
+  --text-muted: #A3B0C2;
+  --text-faint: #8B9AB0;
+
+  /* brand accent: safety orange, used sparingly */
+  --accent: #EF8600;           /* button fill */
+  --accent-hover: #FF9A1F;
+  --accent-text: #F59A2A;      /* orange text/links on surfaces */
+  --on-accent: #1A1206;
+  --focus: #F59A2A;
+
+  /* status: reserved for meaning only */
+  --critical: #FF7A7A;   --critical-bg: #3A1A22;   --critical-line: #6B2A33;
+  --warning:  #F4C04E;   --warning-bg:  #3A2E12;   --warning-line:  #64511F;
+  --good:     #4ADE94;   --good-bg:     #12362A;   --good-line:     #1F5E45;
+  --info:     #7CB4FF;   --info-bg:     #16294A;   --info-line:     #27467A;
+  /* for rings, sparklines and dots (non-text: 3:1 is enough) */
+  --good-graphic: #4ADE94;  --warning-graphic: #F4C04E;  --critical-graphic: #FF7A7A;
+
+  /* chart series: colour = severity (validated for colour-blind separation);
+     within a severity, vest and fall are hatched and every chart has a legend */
+  --series-warning: #C2922A;
+  --series-critical: #D04048;
+  --chart-grid: #23324B;
+
+  --shadow-1: 0 1px 0 rgb(255 255 255 / 0.03) inset, 0 1px 2px rgb(0 0 0 / 0.35);
+  --shadow-2: 0 1px 0 rgb(255 255 255 / 0.04) inset, 0 12px 32px -12px rgb(0 0 0 / 0.6);
+  --shadow-3: 0 24px 64px -16px rgb(0 0 0 / 0.7);
+  --skeleton-a: #172338;
+  --skeleton-b: #1F2D46;
+}
+
+[data-theme="light"] {
+  color-scheme: light;
+
+  --bg: #F3F5F8;
+  --surface-1: #FFFFFF;
+  --surface-2: #F5F7FA;
+  --surface-3: #FFFFFF;
+  --overlay: rgb(15 26 42 / 0.38);
+  --border: #DCE2EA;
+  --border-strong: #C3CCD8;
+
+  --text: #0F1A2A;
+  --text-muted: #475569;
+  --text-faint: #5B6B80;
+
+  --accent: #EF8600;
+  --accent-hover: #FF9A1F;
+  --accent-text: #A65400;
+  --on-accent: #1A1206;
+  --focus: #A65400;
+
+  --critical: #B42318;   --critical-bg: #FDECEA;   --critical-line: #F3B8B1;
+  --warning:  #8A5300;   --warning-bg:  #FFF4D6;   --warning-line:  #EBCB7A;
+  --good:     #14713F;   --good-bg:     #E4F5EA;   --good-line:     #A6D9B9;
+  --info:     #1D5FBF;   --info-bg:     #E6EFFC;   --info-line:     #AFC8EE;
+  --good-graphic: #1E8A4F;  --warning-graphic: #B07400;  --critical-graphic: #C8352A;
+
+  --series-warning: #CC9A1E;
+  --series-critical: #A8231C;
+  --chart-grid: #E3E8EF;
+
+  --shadow-1: 0 1px 2px rgb(15 26 42 / 0.06);
+  --shadow-2: 0 1px 2px rgb(15 26 42 / 0.06), 0 8px 24px -12px rgb(15 26 42 / 0.18);
+  --shadow-3: 0 24px 64px -16px rgb(15 26 42 / 0.28);
+  --skeleton-a: #EDF1F6;
+  --skeleton-b: #E2E8F0;
+}
+
+:root {
+  /* type: Inter with tabular figures; scale 12 / 14 / 16 / 20 / 28 / 40 */
+  --font: "Inter", ui-sans-serif, system-ui, "Segoe UI", Roboto, sans-serif;
+  --fs-12: 0.75rem;
+  --fs-14: 0.875rem;
+  --fs-16: 1rem;
+  --fs-20: 1.25rem;
+  --fs-28: 1.75rem;
+  --fs-40: 2.5rem;
+  --lh-tight: 1.2;
+  --lh: 1.5;
+  --w-regular: 400;
+  --w-medium: 500;
+  --w-semibold: 600;
+  --w-bold: 680;
+
+  /* spacing on an 8px grid (4 for fine adjustments) */
+  --s-1: 4px;
+  --s-2: 8px;
+  --s-3: 12px;
+  --s-4: 16px;
+  --s-5: 24px;
+  --s-6: 32px;
+  --s-7: 48px;
+  --s-8: 64px;
+
+  --r-sm: 6px;
+  --r-md: 8px;
+  --r-lg: 12px;
+  --r-full: 999px;
+
+  /* motion: quick and purposeful */
+  --dur-fast: 150ms;
+  --dur: 200ms;
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+
+  --rail-w: 84px;
+  --topbar-h: 64px;
+  --drawer-w: min(560px, 100vw);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --dur-fast: 1ms;
+    --dur: 1ms;
+  }
+}

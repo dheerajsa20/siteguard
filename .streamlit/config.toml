@@ -1,0 +1,10 @@
+# SiteGuard dashboard theme (read by "streamlit run dashboard.py")
+[theme]
+base = "dark"
+backgroundColor = "#052550"
+secondaryBackgroundColor = "#0B3670"
+primaryColor = "#EF8600"
+textColor = "#FFFFFF"
+
+[browser]
+gatherUsageStats = false     # runs offline: do not try to send usage statistics

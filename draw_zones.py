@@ -1,8 +1,11 @@
 """Draw danger zones on the camera view (owner: Dheeraj).
 
 Usage:  python draw_zones.py --source videos/test1.mp4 --camera cam1
+        python draw_zones.py --source site_photo.jpg --camera cam1     # a photo works too
+        python draw_zones.py --source videos/test1.mp4 --list          # print zones, no window
 Keys:   left click = add point | n = close polygon | u = undo point
         c = clear all | s = save to zones.json | q = quit
+Tip: use a photo/video taken from exactly the camera position used on the day.
 """
 import argparse
 import json
@@ -14,6 +17,7 @@ import numpy as np
 import config
 
 HELP = "click: add point | n: close zone | u: undo | c: clear | s: save | q: quit"
+IMAGE_TYPES = (".jpg", ".jpeg", ".png", ".bmp", ".webp")
 
 
 def load_zones(camera):
@@ -35,6 +39,12 @@ def save_zones(camera, zones):
 
 
 def first_frame(source):
+    """The picture to draw on: an image file, or the first frame of a video/webcam."""
+    if str(source).lower().endswith(IMAGE_TYPES):
+        img = cv2.imread(source)
+        if img is None:
+            raise SystemExit(f"Could not read image {source}")
+        return img
     cap = cv2.VideoCapture(int(source) if str(source).isdigit() else source)
     ok, frame = cap.read()
     cap.release()
@@ -60,14 +70,39 @@ def draw(base, zones, current):
     return img
 
 
-def main():
+def check_zones(zones, width, height):
+    """Problems with the saved zones for a frame of this size (empty list = all good)."""
+    problems = []
+    for i, z in enumerate(zones):
+        if len(z) < 3:
+            problems.append(f"zone {i + 1} has only {len(z)} points")
+        outside = [p for p in z if not (0 <= p[0] < width and 0 <= p[1] < height)]
+        if outside:
+            problems.append(f"zone {i + 1} has points outside the {width}x{height} frame: {outside} "
+                            f"(drawn on a different resolution?)")
+    return problems
+
+
+def main(argv=None):
     ap = argparse.ArgumentParser()
-    ap.add_argument("--source", default=config.VIDEO_SOURCE)
+    ap.add_argument("--source", default=config.VIDEO_SOURCE, help="video, image file, or 0 for webcam")
     ap.add_argument("--camera", default=config.CAMERA)
-    a = ap.parse_args()
+    ap.add_argument("--list", action="store_true", help="print the saved zones and check them (no window)")
+    a = ap.parse_args(argv)
 
     base = first_frame(a.source)
     zones = load_zones(a.camera)
+    if a.list:
+        h, w = base.shape[:2]
+        print(f"{a.camera}: {len(zones)} zone(s) in {config.ZONES_FILE}, frame {w}x{h}")
+        for i, z in enumerate(zones):
+            print(f"  zone {i + 1}: {z}")
+        problems = check_zones(zones, w, h)
+        for p in problems:
+            print("  WARNING:", p)
+        if not problems:
+            print("  zones OK")
+        return problems
     current = []
     win = "Draw danger zones"
     # WINDOW_NORMAL can be resized; OpenCV still reports clicks in original image pixels

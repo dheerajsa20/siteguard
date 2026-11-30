@@ -1,0 +1,176 @@
+/* Base styles and the app shell (top bar + navigation rail + main area). */
+
+*, *::before, *::after { box-sizing: border-box; }
+[hidden] { display: none !important; }    /* "hidden" always wins over display rules */
+* { margin: 0; }
+html { font-size: 16px; -webkit-text-size-adjust: 100%; }
+
+body {
+  min-height: 100vh;
+  font-family: var(--font);
+  font-size: var(--fs-14);
+  line-height: var(--lh);
+  color: var(--text);
+  background: var(--bg);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+img, svg, video { display: block; max-width: 100%; }
+button, input, select, textarea { font: inherit; color: inherit; }
+button { cursor: pointer; }
+a { color: var(--accent-text); text-underline-offset: 2px; }
+code {
+  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font-size: 0.92em;
+  padding: 1px 5px; border-radius: 4px; background: var(--surface-3); white-space: nowrap;
+}
+::selection { background: color-mix(in srgb, var(--accent) 35%, transparent); }
+
+h1, h2, h3, h4 { line-height: var(--lh-tight); font-weight: var(--w-semibold); letter-spacing: -0.01em; }
+h1 { font-size: var(--fs-28); }
+h2 { font-size: var(--fs-20); }
+h3 { font-size: var(--fs-16); }
+p { max-width: 70ch; }
+
+:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+:focus:not(:focus-visible) { outline: none; }
+
+/* tiny labels only: small, uppercase, sparingly */
+.label {
+  font-size: var(--fs-12);
+  font-weight: var(--w-semibold);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+.muted { color: var(--text-muted); }
+.faint { color: var(--text-faint); }
+.small { font-size: var(--fs-12); }
+/* tabular figures wherever numbers appear, so they line up and do not jump when they change */
+.num, .table, .kpi, .ring, .chip, .pill, .chart, .chart-tip, .badge-live, time, .input, .select,
+.feed-meta, .toast p, .kbd, .delta, .stat, .meta-list { font-variant-numeric: tabular-nums; }
+.nowrap { white-space: nowrap; }
+.truncate { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+
+.visually-hidden {
+  position: absolute !important;
+  width: 1px; height: 1px;
+  padding: 0; margin: -1px;
+  overflow: hidden; clip: rect(0 0 0 0);
+  white-space: nowrap; border: 0;
+}
+
+.skip-link {
+  position: absolute; left: var(--s-2); top: -48px; z-index: 100;
+  padding: var(--s-2) var(--s-3);
+  background: var(--accent); color: var(--on-accent);
+  border-radius: var(--r-md); font-weight: var(--w-semibold); text-decoration: none;
+}
+.skip-link:focus { top: var(--s-2); }
+
+/* thin, quiet scrollbars */
+* { scrollbar-width: thin; scrollbar-color: var(--border-strong) transparent; }
+
+/* ------------------------------------------------------------------ app shell */
+.app {
+  display: grid;
+  grid-template-columns: var(--rail-w) minmax(0, 1fr);
+  grid-template-rows: var(--topbar-h) minmax(0, 1fr);
+  min-height: 100vh;
+}
+
+.topbar {
+  grid-column: 1 / -1;
+  position: sticky; top: 0; z-index: 20;
+  display: flex; align-items: center; gap: var(--s-4);
+  padding: 0 var(--s-5) 0 0;
+  background: color-mix(in srgb, var(--surface-1) 92%, transparent);
+  border-bottom: 1px solid var(--border);
+  backdrop-filter: saturate(1.2) blur(6px);
+}
+
+.brand {
+  display: flex; align-items: center; gap: var(--s-3);
+  width: auto; padding-left: var(--s-5);
+  color: var(--text); text-decoration: none;
+}
+.brand-mark { width: 32px; height: 32px; flex: none; }
+.brand-name { font-size: var(--fs-16); font-weight: var(--w-bold); letter-spacing: -0.01em; }
+.brand-site {
+  padding-left: var(--s-4); margin-left: var(--s-1);
+  border-left: 1px solid var(--border);
+  color: var(--text-muted); font-size: var(--fs-14);
+}
+
+.topbar-controls { display: flex; align-items: center; gap: var(--s-2); margin-left: auto; }
+
+.rail {
+  grid-row: 2;
+  position: sticky; top: var(--topbar-h);
+  height: calc(100vh - var(--topbar-h));
+  display: flex; flex-direction: column; gap: var(--s-1);
+  padding: var(--s-3) var(--s-2);
+  background: var(--surface-1);
+  border-right: 1px solid var(--border);
+}
+.rail-link {
+  display: flex; flex-direction: column; align-items: center; gap: 2px;
+  padding: var(--s-2) var(--s-1);
+  border-radius: var(--r-md);
+  color: var(--text-muted); text-decoration: none;
+  font-size: var(--fs-12); font-weight: var(--w-medium);
+  transition: background var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
+}
+.rail-link .icon { width: 22px; height: 22px; }
+.rail-link:hover { background: var(--surface-2); color: var(--text); }
+.rail-link[aria-current="page"] {
+  background: var(--surface-3);
+  color: var(--text);
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+.rail-spacer { flex: 1; }
+
+.main {
+  grid-row: 2;
+  min-width: 0;
+  padding: var(--s-5);
+}
+.page-head {
+  display: flex; align-items: flex-end; justify-content: space-between; gap: var(--s-4);
+  flex-wrap: wrap;
+  margin-bottom: var(--s-4);
+}
+.page-head p { color: var(--text-muted); margin-top: var(--s-1); }
+
+/* ------------------------------------------------------------------ responsive shell */
+@media (max-width: 1100px) {
+  .brand-site { display: none; }
+}
+
+@media (max-width: 760px) {
+  :root { --topbar-h: 56px; }
+  .app { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); padding-bottom: 64px; }
+  .topbar { padding-right: var(--s-3); gap: var(--s-2); }
+  .brand { padding-left: var(--s-3); }
+  .brand-name { display: none; }
+  .rail {
+    position: fixed; inset: auto 0 0 0; top: auto; z-index: 30;
+    height: 64px; flex-direction: row; justify-content: space-around;
+    padding: var(--s-1) var(--s-2);
+    border-right: 0; border-top: 1px solid var(--border);
+  }
+  .rail-spacer { display: none; }
+  .rail-link { flex: 1; }
+  .rail-link[aria-current="page"] { box-shadow: inset 0 3px 0 var(--accent); }
+  .main { grid-row: 2; padding: var(--s-3); }
+}
+
+@media print {
+  .topbar, .rail, .no-print, .toasts, #banners, .skip-link { display: none !important; }
+  .app { display: block; }
+  .main { padding: 0; }
+  body { background: #fff; color: #000; }
+}

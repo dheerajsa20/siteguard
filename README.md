@@ -1,48 +1,294 @@
 # SiteGuard
 
-AI safety monitoring for construction sites: detects missing helmets and vests, danger-zone entry and falls from CCTV or a webcam, plays voice alerts, logs violations and shows them on a dashboard. Runs offline on a laptop.
+AI safety monitoring for construction sites. SiteGuard watches CCTV or webcam video and:
+
+- detects workers **without a helmet or safety vest** (YOLOv8n fine-tuned on a PPE dataset)
+- raises an alarm when a worker's **feet enter a danger zone** drawn by the supervisor
+- detects **falls** (MediaPipe Pose body angle, with a box-shape backup signal)
+- plays **voice alerts** in the worker's language (Kannada and Hindi now, Tamil and Odia later)
+- saves every violation to **SQLite with a snapshot**, and sends a **Telegram photo** for falls and zone entries
+- shows everything in a **web console** for the supervisor (live video, incident feed, daily safety score,
+  incident workflow, zone editor, reports); a simple **Streamlit dashboard** remains as a fallback
+
+It runs offline on a normal Windows laptop. Only Telegram needs internet, and without internet it
+keeps working silently (failed messages are retried later).
+
+```
+camera/video -> detector.detect() -> rules.check() -> alerts.alert() -> snapshot + database row
+                  (YOLO + ByteTrack)    (PPE, zone,        |               + voice alert (speaker)
+                                         fall.is_fallen)   |               + Telegram (zone, fall)
+                                                           v
+      web console (python -m console) and dashboard.py read siteguard.db and snapshots/latest.jpg
+```
+
+All settings (thresholds, languages, paths, class names, colours) are in `config.py`.
+
+---
+
+## Quick start (Windows)
+
+1. Install **Python 3.11** from [python.org](https://www.python.org/downloads/) and tick **"Add Python to PATH"**.
+2. Open the project folder in a terminal and run **`setup.bat`** (needs internet once: packages, models, placeholder sounds).
+3. Put the demo video in `videos\demo.mp4`.
+4. Run **`run_console.bat`**: the detector starts on the video (in a loop) and the web console opens in the
+   browser at http://localhost:8000. Draw the danger zones on the **Zones** screen; they apply within a second.
+5. Fallback: `run_demo.bat` starts the older Streamlit dashboard instead.
+
+Every time you open a new terminal, activate the venv first (see Troubleshooting for PowerShell):
+
+```
+venv\Scripts\activate
+```
+
+## Web console
+
+`python -m console` (or `run_console.bat`, which also starts the detector) serves the console at
+http://localhost:8000 and opens the browser. It works fully offline: the font and every script are in
+`console/static/`. It only reads the database, snapshots and live frame that `main.py` writes, so it does not
+slow detection down. The supervisor's actions (incident status, zones, settings) are the only things it writes.
+
+| Screen | What it shows | Screenshot |
+| --- | --- | --- |
+| **Overview** | Safety score ring, today's counts with 24-hour sparklines and change vs yesterday, live camera with zone overlay and LIVE badge, live incident feed (new incidents slide in within a second), hourly timeline by type, top risks. A critical incident (zone entry, fall) shows a toast with the snapshot, pulses the live panel red and, if sound is on, plays a chime in the browser. | `docs/screenshots/overview-dark-1920x1080.png` |
+| **Incidents** | Filterable, sortable table (type, status, date range, worker search; camera from the top bar) with pages. Click a row for the detail drawer: large snapshot, details, Acknowledge / Resolve with a note, previous / next. | `docs/screenshots/incidents-*.png`, `drawer-*.png` |
+| **Zones** | The current camera picture: draw, move, edit, name and delete danger-zone polygons, then save. Replaces `draw_zones.py` for normal use (the script still works). | `docs/screenshots/zones-*.png` |
+| **Reports** | Daily summary for a date (score, counts, statuses, timeline, top risks, key snapshots); Print / save as PDF, Download CSV. | `docs/screenshots/reports-*.png` |
+| **Settings** | Seconds before alarms, cooldown, confidence, voice languages and their order, Telegram on/off (the token stays in `.env` and is never shown). Saved in `settings.json`; they apply the next time `main.py` starts. | `docs/screenshots/settings-*.png` |
+
+Top bar: camera, date, health pill (**Live** / **Detector stopped** / **Reconnecting**), light/dark theme
+(remembered), alert chime on/off. If the server or `main.py` stops, a banner says so.
+
+Keyboard: `g o` overview, `g i` incidents, `g z` zones, `g r` reports, `g s` settings, `/` search,
+`j` / `k` next / previous incident, `Enter` open, `a` acknowledge, `r` resolve, `Esc` close, `?` all shortcuts.
+
+Notes
+- To show the console without a camera: `python scripts\fake_data.py` adds realistic **sample** incidents over
+  today and yesterday (marked "Sample" everywhere); `python scripts\fake_data.py --clear` removes only those.
+- Other options: `python -m console --port 8001` (if 8000 is busy), `--no-browser`. `--host 0.0.0.0` lets other
+  devices on the same network open it: only do this on a trusted network, there is no login.
+- The live frame no longer has zones drawn into it (the console draws them). For the Streamlit dashboard, set
+  `LIVE_SHOW_ZONES = True` in `config.py`.
+- Component catalogue for developers: http://localhost:8000/styleguide. API docs: http://localhost:8000/api/docs.
+
+## Setup in detail
+
+| Python | What works |
+| --- | --- |
+| **3.11** (recommended) | Everything. Fall detection with MediaPipe Pose. |
+| 3.12 | Everything (same as 3.11). |
+| 3.13 | Everything runs. MediaPipe installs as version 1.x, which needs the pose model file `models/pose_landmarker_lite.task` (`setup.bat` downloads it). If MediaPipe does not work on your machine, fall detection still runs using the box shape only (it prints a message once). |
+
+`setup.bat` does all of this:
+
+```
+py -3.11 -m venv venv
+venv\Scripts\activate
+python -m pip install --upgrade pip
+pip install -r requirements.txt
+python -c "import detector; detector.load_model()"    # downloads yolov8n.pt once
+python fall.py --download-model                        # pose model for MediaPipe 1.x
+python scripts\make_placeholder_audio.py               # beep placeholders for voice clips
+python config.py                                        # health check
+```
+
+### Fall detection: switching to a Python 3.11 venv
+
+If you made the venv with Python 3.13 and fall detection prints
+`[fall] MediaPipe ... using the box aspect ratio only`, make a Python 3.11 venv instead:
+
+```
+py -3.11 --version
+```
+If that says Python 3.11 was not found, install Python 3.11 from python.org first. Then, in the project folder:
+
+```
+rmdir /s /q venv
+```
+(in PowerShell: `Remove-Item -Recurse -Force venv`)
+
+```
+py -3.11 -m venv venv
+venv\Scripts\activate
+python --version
+python -m pip install --upgrade pip
+pip install -r requirements.txt
+python fall.py --download-model
+python fall.py
+```
+
+`python fall.py` must print `Pose backend: solutions` or `Pose backend: tasks`. On Python 3.11/3.12 you can also
+install the classic MediaPipe, which needs no model file: `pip install "mediapipe==0.10.21"`.
+The first run of the classic version downloads a small model, so run `python fall.py` once with internet.
+
+---
+
+## How to run each part
+
+| Command | What it does |
+| --- | --- |
+| `python draw_zones.py --source videos\demo.mp4` | Draw danger zones: click points, `n` closes a zone, `u` undo, `c` clear, `s` save, `q` quit |
+| `python draw_zones.py --source site_photo.jpg` | Same, on a photo taken from the camera position |
+| `python draw_zones.py --source videos\demo.mp4 --list` | Print and check the saved zones (no window) |
+| `python main.py --source videos\demo.mp4` | Run SiteGuard on a video (`q` or closing the window quits) |
+| `python main.py --source 0` | Webcam (try `1` for a USB camera) |
+| `python main.py --source rtsp://user:pass@ip:554/stream1 --camera cam2` | IP camera |
+| `python main.py --source videos\demo.mp4 --loop` | Replay the video forever (exhibition) |
+| `python main.py --source videos\demo.mp4 --save out.mp4` | Also save the annotated video |
+| `python main.py --source videos\demo.mp4 --no-display` | No window (testing) |
+| `python -m console` | Web console at http://localhost:8000 (opens the browser) |
+| `run_console.bat` / `run_console.bat videos\other.mp4` / `run_console.bat 0` | Detector + web console together |
+| `streamlit run dashboard.py` | Simple fallback dashboard at http://localhost:8501 |
+| `run_demo.bat` / `run_demo.bat videos\other.mp4` / `run_demo.bat 0` | Dashboard + main loop together |
+| `python config.py` | Health check: packages, models, clips, zones, `.env` |
+| `python -m pytest tests -q` | All automatic tests (no camera, speaker or internet needed) |
+
+Self-tests of each module:
+
+| Command | Checks |
+| --- | --- |
+| `python detector.py --source videos\demo.mp4` | Boxes, IDs and FPS (`--save out.mp4`, `--no-display`) |
+| `python rules.py` | A worker without a helmet, then in a zone: prints the alerts |
+| `python fall.py` / `python fall.py --image photo.jpg` | Fall logic on synthetic sequences / body angle in a photo |
+| `python alerts.py` | One alert of each type: snapshot, database row, sound, Telegram (if `.env` set) |
+| `python db.py` | Database functions on a temporary database |
+| `python dashboard.py` | Prints today's numbers without a browser |
+| `python -m console.server` | Calls every console API route once and prints the status codes |
+
+Helper scripts in `scripts/`:
+
+| Command | What it does |
+| --- | --- |
+| `python scripts\make_test_video.py` | Synthetic 10 s test video `videos\synthetic.mp4` (coloured boxes as workers) |
+| `python scripts\bench.py --source videos\demo.mp4` | Measures real `detect()` FPS at image size 480 and 640, CPU and GPU |
+| `python scripts\evaluate.py --data path\to\data.yaml` | Precision, recall, mAP50, mAP50-95 per class for `models\ppe.pt` |
+| `python scripts\extract_frames.py --every 15` | Saves frames from `videos\` to `frames\` for labelling (skips near-duplicates) |
+| `python scripts\fake_data.py` / `--clear` | 40 fake violations for showing the dashboard / remove only the fake ones |
+| `python scripts\stress_alerts.py` | 5 alerts per second for 2 minutes; checks `alert()` never takes 20 ms or more |
+| `python scripts\make_placeholder_audio.py` | Beep placeholders for every voice clip (never overwrites real recordings) |
+
+To empty the database (for example before the exhibition): `python -c "import db; print(db.clear_all())"`.
+
+## Training the PPE model
+
+1. Open `notebooks/train_ppe.ipynb` in Google Colab (Runtime -> Change runtime type -> T4 GPU).
+2. Fill in your Roboflow API key, workspace, project and version (keep the key private, never commit it).
+3. Run the cells in order. Training saves to Google Drive; if Colab disconnects, run cells 1-4 again and then the
+   **Resume** cell.
+4. Note the per-class precision, recall, mAP50 and mAP50-95 from the validation cell for the report.
+5. Download `best.pt`, rename it to **`models\ppe.pt`** (do not commit it; share it on Google Drive).
+6. Check it on the laptop:
+   ```
+   python detector.py --source videos\demo.mp4
+   python scripts\evaluate.py --data path\to\data.yaml
+   python scripts\bench.py --source videos\demo.mp4
+   ```
+   `detector.py` prints the model's class names and warns about any name not in `CLASS_MAP` in `config.py`.
+   Add those names to `CLASS_MAP` (lower-case) if they mean person, helmet, vest, no-helmet or no-vest.
+
+More training data from our own cameras: `python scripts\extract_frames.py`, upload `frames\` to Roboflow, label,
+make a new dataset version and train again.
+
+## Voice clips
+
+`audio\` must contain `siren.wav` and `{helmet,vest,zone,fall}_{lang}.wav` for every language in `LANGS`
+(`config.py`). The placeholders from `scripts\make_placeholder_audio.py` are beeps. **Replace them with real
+recordings by native speakers**: the file names, phrases and recording tips are in `audio\README.txt`.
+To add Tamil or Odia, record the four clips (`helmet_ta.wav`, ... / `helmet_or.wav`, ...) and add `"ta"` or `"or"`
+to `LANGS`. Test with `python alerts.py`.
+
+One alert plays the siren, then the clip in each language. While it plays, new alerts are still recorded but
+their sound is skipped, so alarms never pile up. `SOUND_ENABLED = False` in `config.py` turns sound off.
+
+## Telegram alerts
+
+1. In Telegram, talk to **@BotFather**, send `/newbot`, and copy the **token**.
+2. Send any message to your new bot, then open `https://api.telegram.org/bot<TOKEN>/getUpdates` in a browser and
+   copy the number after `"chat":{"id":` (the **chat id**). For a group, add the bot to the group first.
+3. Create a file called `.env` in the project folder (it is in `.gitignore`; never commit it):
+   ```
+   TELEGRAM_TOKEN=123456789:ABCdef...
+   TELEGRAM_CHAT_ID=987654321
+   ```
+4. Test: `python alerts.py` (the zone and fall test alerts are sent to the phone).
+
+Only the types in `TELEGRAM_TYPES` (zone, fall) are sent. Without `.env` or internet, SiteGuard prints one message
+and continues; failed photos are kept (at most 20) and retried every 60 seconds.
 
 ## Who owns what
 
-| File | Owner | State now |
+| File | Owner | State |
 | --- | --- | --- |
-| `main.py`, `rules.py`, `draw_zones.py`, `config.py` | Dheeraj | Working, tested |
-| `detector.py` | Vedh | Starter: works with `yolov8n.pt` (persons only) until `models/ppe.pt` exists |
-| `alerts.py`, `db.py` | Yashwanth | Starter: saves snapshot + database row; no sound or Telegram yet |
-| `dashboard.py` | Shashank | Starter: score, counts, live view, table, snapshots |
-| `fall.py` | Shantanu | Placeholder: always returns False |
+| `main.py`, `rules.py`, `draw_zones.py`, `config.py` | Dheeraj | Done, tested: `--loop`, `--save`, legend; zones from video or photo; health check |
+| `detector.py`, `notebooks/train_ppe.ipynb`, `scripts/bench.py`, `scripts/evaluate.py`, `scripts/extract_frames.py` | Vedh | Done, tested with stock `yolov8n.pt`. **Needs the trained `models/ppe.pt`** |
+| `alerts.py`, `db.py`, `scripts/make_placeholder_audio.py`, `scripts/stress_alerts.py`, `audio/` | Yashwanth | Done, tested. **Needs real voice recordings and the Telegram token** |
+| `dashboard.py`, `.streamlit/config.toml`, `scripts/fake_data.py` | Shashank | Done, tested headless |
+| `fall.py` | Shantanu | Done, tested on synthetic sequences. **Needs testing with real people falling (on a mattress!)** |
+| `console/` (web console: `server.py`, `data.py`, `static/`), `run_console.bat` | team: choose an owner | Done, backend tested with TestClient, screens checked in a headless browser |
+| `tests/`, `scripts/make_test_video.py`, `run_demo.bat`, `setup.bat` | everyone | Run the tests before every commit |
 
-Only edit your own files. Keep the function names and arguments exactly as they are (the shared contract), so everything keeps working together.
+Keep the function names, arguments and return formats exactly as they are (the shared contract):
+`detector.detect(frame)`, `fall.is_fallen(track_id, person_crop)`, `rules.check(detections, frame, zones, now)`,
+`alerts.alert(violation, frame, camera)`, `db.log_violation(ts, camera, track_id, vtype, snapshot_path)`.
+Test videos go in `videos\` (shared on Google Drive, not GitHub). Never commit `.env`, videos, snapshots,
+`*.db` or `models\*.pt`.
 
-## Setup (Windows, once)
+---
 
-1. Install Python 3.10 or 3.11 from python.org (tick "Add Python to PATH").
-2. Clone the repo, open the folder in a terminal and run `setup.bat`.
-3. Every time after: `venv\Scripts\activate`
+## Troubleshooting
 
-## Run
+**`venv\Scripts\activate` does not work**
+- In **cmd**: `venv\Scripts\activate` (or `venv\Scripts\activate.bat`).
+- In **PowerShell**: `venv\Scripts\Activate.ps1`. If it says *running scripts is disabled on this system*, run once:
+  `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`, then try again. Or simply use cmd.
+- In VS Code: Ctrl+Shift+P -> *Python: Select Interpreter* -> choose `.\venv\Scripts\python.exe`.
+- After activating, the prompt starts with `(venv)`. Check with `python --version`.
 
-```
-python draw_zones.py --source videos/test1.mp4     # draw danger zones, press s to save, q to quit
-python main.py --source videos/test1.mp4           # run the system (q to quit)
-python main.py --source 0                           # webcam
-streamlit run dashboard.py                          # dashboard, in a second terminal
-python -m pytest tests -q                           # rule tests
-```
+**`py` is not recognised**
+- `py` is the Python launcher installed by the python.org installer. Re-run the installer, choose *Modify* and tick
+  *py launcher*, or use `python -m venv venv` instead of `py -3.11 -m venv venv`.
+- If `python` opens the Microsoft Store: Settings -> Apps -> Advanced app settings -> App execution aliases ->
+  turn off *python.exe* and *python3.exe*, then install Python from python.org.
+- `py --list` shows the installed Python versions.
 
-Test videos go in `videos/` (shared on Google Drive, not GitHub). The trained model goes in `models/ppe.pt`. Voice clips go in `audio/` as `siren.wav`, `helmet_kn.wav`, `vest_hi.wav`, `zone_kn.wav`, `fall_hi.wav`, etc.
+**MediaPipe on Python 3.13**: see *Fall detection: switching to a Python 3.11 venv* above. Without MediaPipe,
+everything else works and falls are detected from the box shape only.
 
-## How it fits together
+**Slow (low FPS)**
+- Measure first: `python scripts\bench.py --source videos\demo.mp4`.
+- In `config.py`: `FRAME_SKIP = 3` (detect on every 3rd frame), `IMGSZ = 416` or `320` (faster, but small/far
+  workers are missed).
+- Fall detection runs MediaPipe on every worker's crop; with many people it is the slowest part. Fewer people in the
+  view or a higher `FRAME_SKIP` helps.
+- Plug in the charger and set Windows power mode to *Best performance*; close Chrome tabs, Teams and games.
+- An NVIDIA GPU is used automatically when PyTorch with CUDA is installed (`detector.py` prints `GPU`).
+- Use a 720p source, not 4K (resizing 4K frames costs time).
 
-```
-frame -> detector.detect() -> rules.check() -> alerts.alert() -> db + snapshot (+ sound, Telegram)
-                                                     dashboard.py reads siteguard.db and snapshots/latest.jpg
-```
+**Poor camera quality / missed detections**
+- Light: avoid the sun or a window behind the workers (backlight); add light at night.
+- Mount the camera 3-4 m high, angled down 30-45 degrees, so heads and feet are both visible (feet decide zone entry).
+- Workers smaller than `MIN_PERSON_HEIGHT` (60 px) are not checked for PPE: move the camera closer or zoom in.
+- Clean the lens, fix the camera firmly (a shaking camera moves the zones), use 720p or 1080p.
+- Redraw the zones whenever the camera moves.
+- If helmets of a certain colour are missed, add your own frames (`extract_frames.py`) to the dataset and retrain.
 
-All settings (thresholds, languages, paths, class names) are in `config.py`.
+**Webcam does not open**: try `--source 1`; close Zoom/Teams/Camera app; allow camera access in Windows privacy settings.
 
-## Notes
+**No sound**: check the speaker/volume and that `audio\` has the `.wav` files (`python config.py`).
+`python alerts.py` prints `sound disabled (...)` if Windows has no audio output.
 
-- Until `models/ppe.pt` exists, the system only tracks people and checks danger zones; helmet and vest checks start automatically once the trained model is in place. If its class names differ, add them to `CLASS_MAP` in `config.py`.
-- For video files the 3-second rule uses the video's own clock, so results are the same at any processing speed.
-- Never commit `.env` (Telegram token), videos, snapshots or the database.
+**Console: "Port 8000 is already in use"**: the console is already running (look for its window), or start it on
+another port: `python -m console --port 8001`.
+
+**Console: the browser did not open**: open http://localhost:8000 yourself. Use Chrome or Edge (a recent version).
+
+**Console: "Detector stopped"**: `main.py` is not running or not producing frames. Start it (or use
+`run_console.bat`). The banner disappears within 5 seconds of the first new frame.
+
+**Console: live view stays black**: check that `snapshots\latest.jpg` changes while `main.py` runs; reload the
+page (F5). Only one camera's live view is shown (the one `main.py` runs on).
+
+**Dashboard shows nothing / old data**: is `main.py` running? The live view warns after 2 minutes without a new
+frame. Run the dashboard from the project folder. If port 8501 is busy: `streamlit run dashboard.py --server.port 8502`.
+
+**`lap` / "requirements not found" messages from Ultralytics**: run `pip install -r requirements.txt` again
+(the tracker needs `lap`).

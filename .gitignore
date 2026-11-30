@@ -1,0 +1,26 @@
+# Python
+__pycache__/
+*.pyc
+.pytest_cache/
+venv/
+.venv/
+
+# Secrets
+.env
+
+# Data that must never go to GitHub (large or private)
+videos/
+snapshots/
+frames/
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+models/*.pt
+models/*.task
+*.pt
+runs/
+
+# Local settings from the web console (each laptop has its own)
+settings.json
+zones_meta.json
