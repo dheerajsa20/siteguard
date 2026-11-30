@@ -94,8 +94,11 @@ def save_live(frame):
     """Save the current annotated frame for the dashboard (write then rename, never half a file)."""
     os.makedirs(os.path.dirname(config.LIVE_FRAME) or ".", exist_ok=True)
     tmp = config.LIVE_FRAME + ".tmp.jpg"
-    cv2.imwrite(tmp, frame)
-    os.replace(tmp, config.LIVE_FRAME)
+    try:
+        cv2.imwrite(tmp, frame)
+        os.replace(tmp, config.LIVE_FRAME)
+    except OSError:
+        pass        # Windows: the dashboard is reading the file right now; skip this second
 
 
 def main(argv=None):

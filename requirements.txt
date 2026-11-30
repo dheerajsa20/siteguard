@@ -5,7 +5,7 @@ numpy<2.3
 shapely>=2.0
 mediapipe>=0.10.14
 pygame>=2.5
-streamlit>=1.38
+streamlit>=1.50
 streamlit-autorefresh>=1.0
 pandas>=2.0
 requests>=2.31

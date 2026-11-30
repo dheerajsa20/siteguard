@@ -64,5 +64,10 @@ SNAP_DIR = "snapshots"
 ZONES_FILE = "zones.json"
 LIVE_FRAME = "snapshots/latest.jpg"   # main.py saves the current frame here every second
 
-# --- Safety score (Shashank) ---------------------------------------------
+# --- Dashboard (Shashank) -------------------------------------------------
+SITE_NAME = "Demo Construction Site, Bengaluru"   # shown under the dashboard title
 SCORE_PENALTY = {"no_vest": 2, "no_helmet": 3, "zone": 5, "fall": 10}
+SCORE_GOOD = 80           # safety score colours: green from here up,
+SCORE_WARN = 50           # orange from here up, red below
+LIVE_STALE_SEC = 120      # warn if the live view has not changed for this long
+REFRESH_SEC = 5           # default dashboard refresh interval
