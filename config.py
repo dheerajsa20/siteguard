@@ -39,6 +39,7 @@ LANGS = ["kn", "hi"]      # voice alert languages, played in this order
 AUDIO_DIR = "audio"       # siren.wav and {helmet,vest,zone,fall}_{lang}.wav
 SOUND_ENABLED = True      # False = no sound at all (e.g. in a quiet room)
 TELEGRAM_TYPES = ["zone", "fall"]   # only these send a phone alert
+TELEGRAM_ENABLED = True   # False = never send to Telegram (the token in .env is kept)
 ENV_FILE = ".env"         # holds TELEGRAM_TOKEN and TELEGRAM_CHAT_ID (never commit it)
 TELEGRAM_TIMEOUT = 10     # seconds to wait for Telegram before giving up
 TELEGRAM_RETRY_SEC = 60   # retry failed Telegram sends this often
@@ -63,7 +64,12 @@ POSE_MODEL_URL = ("https://storage.googleapis.com/mediapipe-models/pose_landmark
 DB_PATH = "siteguard.db"
 SNAP_DIR = "snapshots"
 ZONES_FILE = "zones.json"
-LIVE_FRAME = "snapshots/latest.jpg"   # main.py saves the current frame here every second
+LIVE_FRAME = "snapshots/latest.jpg"   # main.py saves the current frame here LIVE_FPS times a second
+LIVE_FPS = 5              # how often main.py saves the live frame (the web console streams it)
+LIVE_JPEG_QUALITY = 80    # smaller = smaller files, faster to save and stream
+LIVE_SHOW_ZONES = False   # draw zones into the live frame? The web console draws them itself;
+                          # set True if you use the old Streamlit dashboard (dashboard.py)
+ZONES_META_FILE = "zones_meta.json"   # zone names from the web console (zones.json keeps the points)
 
 # --- Dashboard (Shashank) -------------------------------------------------
 SITE_NAME = "Demo Construction Site, Bengaluru"   # shown under the dashboard title
@@ -72,6 +78,77 @@ SCORE_GOOD = 80           # safety score colours: green from here up,
 SCORE_WARN = 50           # orange from here up, red below
 LIVE_STALE_SEC = 120      # warn if the live view has not changed for this long
 REFRESH_SEC = 5           # default dashboard refresh interval
+
+# --- Web console (python -m console) ----------------------------------------
+CONSOLE_PORT = 8000
+DETECTOR_ALIVE_SEC = 5    # main.py counts as running if the live frame is newer than this
+SETTINGS_FILE = "settings.json"   # values changed in the console's Settings screen
+
+# --- Settings the web console may change --------------------------------------
+# Only these names can be changed from the browser. Each has a type and allowed range.
+LANG_NAMES = {"kn": "Kannada", "hi": "Hindi", "ta": "Tamil", "or": "Odia"}
+EDITABLE = {
+    "PERSIST_SEC": (float, 0.5, 30.0),
+    "ZONE_PERSIST_SEC": (float, 0.0, 10.0),
+    "COOLDOWN_SEC": (float, 5.0, 3600.0),
+    "CONF": (float, 0.1, 0.95),
+    "LANGS": (list, 1, len(LANG_NAMES)),      # 1 to 4 language codes, in playing order
+    "TELEGRAM_ENABLED": (bool, None, None),
+}
+DEFAULTS = {name: globals()[name] for name in EDITABLE}   # the values written above
+
+
+def clean_settings(values):
+    """Check values from the browser or settings.json.
+    Returns (clean, errors): clean has only valid, allowed names; errors explains the rest."""
+    clean, errors = {}, {}
+    for name, value in (values or {}).items():
+        if name not in EDITABLE:
+            errors[name] = "this setting cannot be changed here"
+            continue
+        kind, low, high = EDITABLE[name]
+        if kind is bool:
+            if not isinstance(value, bool):
+                errors[name] = "must be true or false"
+            else:
+                clean[name] = value
+        elif kind is float:
+            if isinstance(value, bool) or not isinstance(value, (int, float)):
+                errors[name] = "must be a number"
+            elif not low <= value <= high:
+                errors[name] = f"must be between {low:g} and {high:g}"
+            else:
+                clean[name] = float(value)
+        else:  # list of languages
+            if (not isinstance(value, list) or not low <= len(value) <= high
+                    or any(v not in LANG_NAMES for v in value) or len(set(value)) != len(value)):
+                errors[name] = f"choose 1 to {high} different languages from {', '.join(LANG_NAMES)}"
+            else:
+                clean[name] = list(value)
+    return clean, errors
+
+
+def load_settings_file(path=None):
+    """Apply settings.json (written by the web console) on top of the values above.
+    Bad or unknown values are ignored with a message, so a broken file never stops SiteGuard."""
+    import json
+    import os
+    path = path or SETTINGS_FILE
+    if not os.path.exists(path):
+        return {}
+    try:
+        with open(path, encoding="utf-8") as f:
+            clean, errors = clean_settings(json.load(f))
+    except Exception as e:  # noqa: BLE001
+        print(f"[config] ignoring {path}: {e}")
+        return {}
+    for name, problem in errors.items():
+        print(f"[config] ignoring {name} in {path}: {problem}")
+    globals().update(clean)
+    return clean
+
+
+load_settings_file()
 
 
 if __name__ == "__main__":

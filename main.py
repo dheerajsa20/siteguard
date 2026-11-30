@@ -63,6 +63,13 @@ def open_source(src):
     return cap, live
 
 
+def zones_file_mtime():
+    try:
+        return os.path.getmtime(config.ZONES_FILE)
+    except OSError:
+        return None
+
+
 def load_zones(camera):
     try:
         with open(config.ZONES_FILE) as f:
@@ -71,13 +78,21 @@ def load_zones(camera):
         return []
 
 
-def draw(frame, det, zones, active, fps):
+def draw_zone_layer(frame, zones):
+    """Red see-through danger zones."""
+    if not zones:
+        return frame
     overlay = frame.copy()
     for z in zones:
         cv2.fillPoly(overlay, [np.array(z, np.int32)], (0, 0, 255))
     frame = cv2.addWeighted(overlay, 0.25, frame, 0.75, 0)
     for z in zones:
         cv2.polylines(frame, [np.array(z, np.int32)], True, (0, 0, 255), 2)
+    return frame
+
+
+def draw(frame, det, zones, active, fps):
+    frame = draw_zone_layer(frame, zones)
     for x1, y1, x2, y2, _ in det.get("helmets", []):
         cv2.rectangle(frame, (x1, y1), (x2, y2), COLOURS["helmet"], 1)
     for x1, y1, x2, y2, _ in det.get("vests", []):
@@ -93,11 +108,11 @@ def draw(frame, det, zones, active, fps):
 
 
 def save_live(frame):
-    """Save the current annotated frame for the dashboard (write then rename, never half a file)."""
+    """Save the current annotated frame for the dashboard/console (write then rename, never half a file)."""
     os.makedirs(os.path.dirname(config.LIVE_FRAME) or ".", exist_ok=True)
     tmp = config.LIVE_FRAME + ".tmp.jpg"
     try:
-        cv2.imwrite(tmp, frame)
+        cv2.imwrite(tmp, frame, [cv2.IMWRITE_JPEG_QUALITY, config.LIVE_JPEG_QUALITY])
         os.replace(tmp, config.LIVE_FRAME)
     except OSError:
         pass        # Windows: the dashboard is reading the file right now; skip this second
@@ -148,6 +163,7 @@ def main(argv=None):
     fps, det, active = 0.0, {}, {}
     flash = {}                        # track_id -> {type: show-until time}, keeps alert labels on screen
     writer = None
+    zones_mtime, last_zone_check = zones_file_mtime(), time.time()
     try:
         while True:
             ok, frame = reader.read() if reader else cap.read()
@@ -189,15 +205,29 @@ def main(argv=None):
                     print(f"[main] error: {e}")
                 n_processed += 1
                 fps = 0.9 * fps + 0.1 * (1.0 / max(1e-6, time.time() - t0)) if fps else 1.0 / max(1e-6, time.time() - t0)
+            # the web console's zone editor may have changed zones.json: reload it (checked once a second)
+            if time.time() - last_zone_check >= 1.0:
+                last_zone_check = time.time()
+                if zones_file_mtime() != zones_mtime:
+                    zones_mtime = zones_file_mtime()
+                    zones = load_zones(a.camera)
+                    rules.zones_changed()
+                    print(f"[main] zones.json changed: {len(zones)} danger zone(s) for {a.camera}")
             # what is wrong now, plus alerts raised in the last few seconds (e.g. FALL)
             wall = time.time()
             shown_types = {tid: set(types) for tid, types in active.items()}
             for tid, recent in flash.items():
                 shown_types.setdefault(tid, set()).update(t for t, until in recent.items() if until > wall)
-            shown = draw_legend(draw(frame, det, zones, shown_types, fps), show_keys=not a.no_display)
-            if time.time() - last_live >= 1.0:
-                save_live(shown)
+            # the live frame for the console: boxes and labels (the console draws the zones itself)
+            live_img = draw(frame, det, zones if config.LIVE_SHOW_ZONES else [], shown_types, fps)
+            if time.time() - last_live >= 1.0 / max(1, config.LIVE_FPS):
+                save_live(live_img)
                 last_live = time.time()
+            # the window and the saved video also get the red zones and the colour legend
+            shown = live_img
+            if a.save or not a.no_display:
+                shown = live_img if config.LIVE_SHOW_ZONES else draw_zone_layer(live_img, zones)
+                shown = draw_legend(shown, show_keys=not a.no_display)
             if a.save:
                 if writer is None:
                     src_fps = cap.get(cv2.CAP_PROP_FPS)

@@ -113,7 +113,7 @@ def _record_worker():
             db.log_violation(when.strftime("%Y-%m-%d %H:%M:%S"), camera,
                              violation["track_id"], violation["type"], path)
             print(f"[ALERT] {LABELS.get(violation['type'])} - worker {violation['track_id']} - {camera} -> {path}")
-            if violation["type"] in config.TELEGRAM_TYPES:
+            if config.TELEGRAM_ENABLED and violation["type"] in config.TELEGRAM_TYPES:
                 _telegram_q.put((path, caption(violation, camera, when)))
         except Exception as e:  # noqa: BLE001
             print(f"[alerts] could not record alert: {e}")

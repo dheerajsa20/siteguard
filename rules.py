@@ -181,6 +181,11 @@ def check(detections, frame, zones, now=None):
     return alerts
 
 
+def zones_changed():
+    """Call after loading new zones (forgets the prepared polygons)."""
+    _poly_cache.clear()
+
+
 def reset():
     """Clear all state (used by tests and the self-test)."""
     for d in (_first_seen, _last_alert, _last_seen_id, _poly_cache):

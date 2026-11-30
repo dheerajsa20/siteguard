@@ -140,3 +140,23 @@ def test_legend_is_drawn_in_the_corner():
     assert out.shape == frame.shape
     assert out[700, 15].mean() < 150          # bottom-left darkened by the legend box
     assert out[20, 1260].mean() == 200        # the rest of the frame is untouched
+
+
+def test_main_reloads_zones_saved_while_running(video, sandbox, monkeypatch):
+    """The web console saves zones.json while main.py runs: main.py must pick them up."""
+    with open(config.ZONES_FILE, "w") as f:
+        json.dump({"cam1": []}, f)                          # no zones at the start
+    calls = []
+
+    def detect_and_save_zone_once(frame):
+        calls.append(1)
+        if len(calls) == 10:                                # a supervisor draws the zone now
+            with open(config.ZONES_FILE, "w") as f:
+                json.dump({"cam1": [make_test_video.ZONE]}, f)
+            later = time.time() + 5                         # make sure the file time really changes
+            os.utime(config.ZONES_FILE, (later, later))
+        return fake_detector.detect(frame)
+
+    monkeypatch.setattr(detector, "detect", detect_and_save_zone_once)
+    counts = main.main(["--source", video, "--no-display", "--loop", "--max-frames", "500"])
+    assert counts["zone"] >= 1, counts
