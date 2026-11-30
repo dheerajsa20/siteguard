@@ -169,7 +169,7 @@ p { max-width: 70ch; }
 }
 
 @media print {
-  .topbar, .rail, .no-print, .toasts, .banner { display: none !important; }
+  .topbar, .rail, .no-print, .toasts, #banners, .skip-link { display: none !important; }
   .app { display: block; }
   .main { padding: 0; }
   body { background: #fff; color: #000; }
