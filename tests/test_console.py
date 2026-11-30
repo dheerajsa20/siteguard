@@ -281,9 +281,11 @@ def test_config_reads_settings_file_and_ignores_bad_values(env, monkeypatch):
 
 # ------------------------------------------------------------------ pages and empty database
 def test_pages_and_unknown_api(env):
-    for page in ("/", "/incidents", "/zones", "/reports", "/settings"):
+    for page in ("/", "/incidents", "/zones", "/reports", "/settings", "/styleguide"):
         r = env.get(page)
         assert r.status_code == 200 and "text/html" in r.headers["content-type"]
+    assert env.get("/static/css/tokens.css").status_code == 200
+    assert env.get("/static/fonts/InterVariable.woff2").content[:4] == b"wOF2"     # font is vendored
     r = env.get("/api/nothing-here")
     assert r.status_code == 404 and r.json()["detail"]
 

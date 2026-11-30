@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SiteGuard style guide</title>
+  <link rel="preload" href="/static/fonts/InterVariable.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/static/css/tokens.css">
+  <link rel="stylesheet" href="/static/css/base.css">
+  <link rel="stylesheet" href="/static/css/components.css">
+  <style>
+    body { background: var(--bg); }
+    .sg-top { padding: var(--s-5); border-bottom: 1px solid var(--border); display: flex; gap: var(--s-4); align-items: center; }
+    .sg-columns { display: grid; grid-template-columns: repeat(auto-fit, minmax(560px, 1fr)); }
+    .sg-panel { background: var(--bg); color: var(--text); padding: var(--s-5); display: grid; gap: var(--s-6); align-content: start; }
+    .sg-panel + .sg-panel { border-left: 1px solid var(--border); }
+    .sg-panel > section { display: grid; gap: var(--s-3); }
+    .sg-row { display: flex; flex-wrap: wrap; gap: var(--s-3); align-items: center; }
+    .sg-swatches { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: var(--s-2); }
+    .sg-swatch { border: 1px solid var(--border); border-radius: var(--r-md); overflow: hidden; font-size: var(--fs-12); }
+    .sg-swatch div { height: 40px; }
+    .sg-swatch span { display: block; padding: 6px 8px; color: var(--text-muted); }
+    .sg-icons { display: grid; grid-template-columns: repeat(auto-fill, minmax(88px, 1fr)); gap: var(--s-2); }
+    .sg-icons figure { display: grid; justify-items: center; gap: 6px; padding: var(--s-3) var(--s-1); border: 1px solid var(--border); border-radius: var(--r-md); color: var(--text); }
+    .sg-icons figcaption { font-size: var(--fs-12); color: var(--text-muted); }
+    .sg-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: var(--s-3); }
+    .sg-note { color: var(--text-muted); font-size: var(--fs-12); }
+  </style>
+</head>
+<body>
+  <header class="sg-top">
+    <span id="sg-logo"></span>
+    <div><h1>Style guide</h1><p class="muted">Every SiteGuard console component in the dark and light themes. Values shown are style-guide examples, not site data.</p></div>
+  </header>
+  <div class="sg-columns">
+    <div class="sg-panel" data-theme="dark" id="sg-dark"></div>
+    <div class="sg-panel" data-theme="light" id="sg-light"></div>
+  </div>
+  <script type="module" src="/static/js/styleguide.js"></script>
+</body>
+</html>
