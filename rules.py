@@ -104,8 +104,9 @@ def in_any_zone(pt, zones):
 
 
 # ---------------------------------------------------------------- raw checks
-def current_violations(detections, frame=None, zones=None):
+def current_violations(detections, frame=None, zones=None, now=None):
     """What is wrong in THIS frame, before persistence/cooldown.
+    now: the clock check() uses (video time for files), passed on to fall.py.
     Returns {track_id: {"box": box, "types": set_of_types}}."""
     helmets = detections.get("helmets", [])
     vests = detections.get("vests", [])
@@ -128,7 +129,9 @@ def current_violations(detections, frame=None, zones=None):
         if fall_module is not None and frame is not None:
             crop = frame[max(0, box[1]):box[3], max(0, box[0]):box[2]]
             try:
-                if crop.size and fall_module.is_fallen(tid, crop):
+                fallen = crop.size and (fall_module.is_fallen(tid, crop) if now is None
+                                        else fall_module.is_fallen(tid, crop, now=now))
+                if fallen:
                     types.add("fall")
             except NotImplementedError:
                 pass
@@ -151,7 +154,7 @@ def check(detections, frame, zones, now=None):
     """Contract: returns [{'track_id', 'type', 'box'}, ...] for violations that
     lasted long enough and are not in cooldown."""
     now = time.time() if now is None else now
-    current = current_violations(detections, frame, zones)
+    current = current_violations(detections, frame, zones, now)
     alerts = []
 
     for tid, info in current.items():
@@ -182,3 +185,5 @@ def reset():
     """Clear all state (used by tests)."""
     for d in (_first_seen, _last_alert, _last_seen_id, _poly_cache):
         d.clear()
+    if fall_module is not None and hasattr(fall_module, "reset"):
+        fall_module.reset()

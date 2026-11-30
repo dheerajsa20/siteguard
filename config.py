@@ -43,6 +43,21 @@ TELEGRAM_TIMEOUT = 10     # seconds to wait for Telegram before giving up
 TELEGRAM_RETRY_SEC = 60   # retry failed Telegram sends this often
 TELEGRAM_RETRY_MAX = 20   # keep at most this many failed sends (oldest dropped)
 
+# --- Fall detection (Shantanu) -------------------------------------------
+FALL_ANGLE_UPRIGHT = 30   # body angle from vertical (degrees) below this = upright
+FALL_ANGLE_FALLEN = 60    # above this = lying
+FALL_ASPECT_UPRIGHT = 0.8 # backup signal: box width/height below this = upright
+FALL_ASPECT_FALLEN = 1.2  # above this = lying
+FALL_DROP_SEC = 1.0       # upright -> lying must happen within this time (a fall is fast)
+FALL_HOLD_SEC = 1.0       # ...and the worker must stay down at least this long
+FALL_WINDOW_SEC = 3.0     # history kept per worker
+FALL_FORGET_SEC = 10.0    # forget a worker not seen for this long
+FALL_MIN_CROP_H = 40      # run pose only on crops at least this tall (pixels)
+# MediaPipe 0.10.x (Python 3.11/3.12) needs no file; MediaPipe 1.x (Python 3.13) needs this model:
+POSE_MODEL = "models/pose_landmarker_lite.task"
+POSE_MODEL_URL = ("https://storage.googleapis.com/mediapipe-models/pose_landmarker/"
+                  "pose_landmarker_lite/float16/latest/pose_landmarker_lite.task")
+
 # --- Storage ---------------------------------------------------------------
 DB_PATH = "siteguard.db"
 SNAP_DIR = "snapshots"

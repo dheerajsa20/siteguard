@@ -27,7 +27,7 @@ import fake_detector     # noqa: E402
 import make_test_video   # noqa: E402
 
 UNSAFE_ID, SAFE_ID = 1, 2
-EXPECTED_TYPES = {"no_helmet", "no_vest", "zone"}
+EXPECTED_TYPES = {"no_helmet", "no_vest", "zone", "fall"}   # worker 1 falls at 7 s
 
 
 @pytest.fixture(scope="module")
