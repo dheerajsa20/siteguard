@@ -1,0 +1,112 @@
+"""End-to-end test: main.main() on the synthetic video, with a fake detector.
+
+The real main loop, rules, alerts and database run; only detector.detect is
+replaced by tests/fake_detector.py (which finds coloured boxes in the frames).
+Everything is written to a temporary folder, never to the project folders.
+"""
+import json
+import os
+import sqlite3
+import sys
+import time
+
+import pytest
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, ROOT)
+sys.path.insert(0, os.path.join(ROOT, "scripts"))
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+import config            # noqa: E402
+import db                # noqa: E402
+import detector          # noqa: E402
+import main              # noqa: E402
+import rules             # noqa: E402
+import alerts            # noqa: E402
+import fake_detector     # noqa: E402
+import make_test_video   # noqa: E402
+
+UNSAFE_ID, SAFE_ID = 1, 2
+EXPECTED_TYPES = {"no_helmet", "no_vest", "zone"}
+
+
+@pytest.fixture(scope="module")
+def video(tmp_path_factory):
+    """Make the synthetic video once for all tests in this file."""
+    return make_test_video.make(str(tmp_path_factory.mktemp("video") / "synthetic.mp4"))
+
+
+@pytest.fixture
+def sandbox(tmp_path, monkeypatch):
+    """Point the database, snapshots, live frame and zones at a temporary folder."""
+    zones_file = tmp_path / "zones.json"
+    zones_file.write_text(json.dumps({"cam1": [make_test_video.ZONE]}))
+    monkeypatch.setattr(config, "DB_PATH", str(tmp_path / "test.db"))
+    monkeypatch.setattr(config, "SNAP_DIR", str(tmp_path / "snapshots"))
+    monkeypatch.setattr(config, "LIVE_FRAME", str(tmp_path / "snapshots" / "latest.jpg"))
+    monkeypatch.setattr(config, "ZONES_FILE", str(zones_file))
+    monkeypatch.setattr(detector, "detect", fake_detector.detect)
+    db.close() if hasattr(db, "close") else setattr(db, "_conn", None)
+    rules.reset()
+    yield tmp_path
+    db.close() if hasattr(db, "close") else setattr(db, "_conn", None)
+
+
+def _wait_for_rows(path, n, timeout=15.0):
+    """Alerts are written by background threads: wait until n rows exist."""
+    end = time.time() + timeout
+    rows = []
+    while time.time() < end:
+        if os.path.exists(path):
+            with sqlite3.connect(path) as c:
+                rows = c.execute("SELECT ts, camera, track_id, type, snapshot FROM violations").fetchall()
+            if len(rows) >= n:
+                break
+        time.sleep(0.1)
+    time.sleep(0.5)                       # give any unexpected extra alert time to arrive
+    with sqlite3.connect(path) as c:
+        return c.execute("SELECT ts, camera, track_id, type, snapshot FROM violations").fetchall()
+
+
+def test_fake_detector_sees_both_workers(video):
+    import cv2
+    cap = cv2.VideoCapture(video)
+    cap.set(cv2.CAP_PROP_POS_FRAMES, 50)          # t = 2 s
+    ok, frame = cap.read()
+    cap.release()
+    assert ok
+    d = fake_detector.detect(frame)
+    ids = sorted(p[0] for p in d["persons"])
+    assert ids == [UNSAFE_ID, SAFE_ID]
+    assert len(d["helmets"]) == 1 and len(d["vests"]) == 1
+
+
+def test_pipeline_end_to_end(video, sandbox, monkeypatch):
+    fired = []
+    real_alert = alerts.alert
+
+    def spy(violation, frame, camera="cam1"):
+        fired.append((violation["track_id"], violation["type"]))
+        return real_alert(violation, frame, camera)
+
+    monkeypatch.setattr(alerts, "alert", spy)
+
+    main.main(["--source", video, "--no-display", "--camera", "cam1"])
+
+    # 1. alerts raised by the main loop: exactly one per type for the unsafe worker
+    unsafe = sorted(t for tid, t in fired if tid == UNSAFE_ID)
+    assert unsafe == sorted(EXPECTED_TYPES), fired
+    assert [t for tid, t in fired if tid == SAFE_ID] == [], fired
+
+    # 2. database rows, one per alert
+    rows = _wait_for_rows(config.DB_PATH, len(fired))
+    assert sorted((r[2], r[3]) for r in rows) == sorted(fired)
+    for ts, camera, _tid, _type, snap in rows:
+        assert camera == "cam1"
+        time.strptime(ts, "%Y-%m-%d %H:%M:%S")          # contract timestamp format
+        # 3. snapshot files on disk, inside the temporary folder
+        assert snap and os.path.exists(snap), snap
+        assert os.path.abspath(snap).startswith(str(sandbox))
+
+    # 4. the live frame for the dashboard was written
+    assert os.path.exists(config.LIVE_FRAME)

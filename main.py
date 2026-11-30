@@ -98,12 +98,13 @@ def save_live(frame):
     os.replace(tmp, config.LIVE_FRAME)
 
 
-def main():
+def main(argv=None):
+    """argv: list of arguments (for tests); None means use the command line."""
     ap = argparse.ArgumentParser()
     ap.add_argument("--source", default=config.VIDEO_SOURCE)
     ap.add_argument("--camera", default=config.CAMERA)
     ap.add_argument("--no-display", action="store_true")
-    a = ap.parse_args()
+    a = ap.parse_args(argv)
 
     db.init_db()
     zones = load_zones(a.camera)
