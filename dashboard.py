@@ -291,7 +291,7 @@ def self_test():
 def _inside_streamlit():
     try:
         from streamlit.runtime.scriptrunner import get_script_run_ctx
-        return get_script_run_ctx() is not None
+        return get_script_run_ctx(suppress_warning=True) is not None
     except Exception:  # noqa: BLE001
         return False
 

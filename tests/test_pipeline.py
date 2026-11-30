@@ -115,3 +115,28 @@ def test_pipeline_end_to_end(video, sandbox, monkeypatch):
 
     # 4. the live frame for the dashboard was written
     assert os.path.exists(config.LIVE_FRAME)
+
+
+def test_loop_keeps_the_clock_running_and_save_writes_video(video, sandbox, monkeypatch):
+    """--loop replays the 10 s video; the rules clock must keep counting up (not restart at 0),
+    so with a 5 s cooldown the unsafe worker is reported again in every loop."""
+    import cv2
+    monkeypatch.setattr(config, "COOLDOWN_SEC", 5.0)
+    out = str(sandbox / "out.mp4")
+    counts = main.main(["--source", video, "--no-display", "--loop", "--max-frames", "600", "--save", out])
+    # 600 frames = 24 s of video: no-helmet alerts near 3, 8, 13, 18 and 23 s.
+    # If the clock restarted at 0 on each loop, the cooldown would block loops 2 and 3 (only 2 alerts).
+    assert counts["no_helmet"] >= 4, counts
+    cap = cv2.VideoCapture(out)
+    assert int(cap.get(cv2.CAP_PROP_FRAME_COUNT)) == 600
+    assert (int(cap.get(cv2.CAP_PROP_FRAME_WIDTH)), int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))) == (1280, 720)
+    cap.release()
+
+
+def test_legend_is_drawn_in_the_corner():
+    import numpy as np
+    frame = np.full((720, 1280, 3), 200, np.uint8)
+    out = main.draw_legend(frame.copy())
+    assert out.shape == frame.shape
+    assert out[700, 15].mean() < 150          # bottom-left darkened by the legend box
+    assert out[20, 1260].mean() == 200        # the rest of the frame is untouched

@@ -182,8 +182,24 @@ def check(detections, frame, zones, now=None):
 
 
 def reset():
-    """Clear all state (used by tests)."""
+    """Clear all state (used by tests and the self-test)."""
     for d in (_first_seen, _last_alert, _last_seen_id, _poly_cache):
         d.clear()
     if fall_module is not None and hasattr(fall_module, "reset"):
         fall_module.reset()
+
+
+if __name__ == "__main__":
+    # Self-test: a worker without a helmet for 5 seconds, then walking into a danger zone.
+    reset()
+    worker = (7, 100, 100, 200, 400)
+    vest = (100, 180, 200, 290, 0.9)
+    zone = [[90, 380], [400, 380], [400, 450], [90, 450]]
+    t = 0.0
+    for step in range(50):                     # 10 checks per second
+        det = {"persons": [worker], "helmets": [], "vests": [vest], "ppe_model": True}
+        for v in check(det, None, [zone] if step >= 30 else [], t):
+            print(f"t={t:4.1f}s  ALERT {v['type']:<9} worker {v['track_id']}")
+        t += 0.1
+    print("Expected: no_helmet at about t=3.0 s, zone at about t=3.5 s (0.5 s after entering).")
+    print(f"Shapely in use: {HAVE_SHAPELY}, fall detection module: {fall_module is not None}")

@@ -195,6 +195,9 @@ def reset():
 def download_model():
     """Download the MediaPipe 1.x pose model (needs internet once)."""
     import urllib.request
+    if os.path.exists(config.POSE_MODEL):
+        print(f"{config.POSE_MODEL} already there")
+        return
     os.makedirs(os.path.dirname(config.POSE_MODEL) or ".", exist_ok=True)
     print(f"Downloading {config.POSE_MODEL_URL}\n -> {config.POSE_MODEL}")
     urllib.request.urlretrieve(config.POSE_MODEL_URL, config.POSE_MODEL)

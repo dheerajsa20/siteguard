@@ -26,6 +26,7 @@ CLASS_MAP = {
 PERSIST_SEC = 3.0         # a PPE violation must last this long before an alert
 ZONE_PERSIST_SEC = 0.5    # danger-zone entry must last this long
 COOLDOWN_SEC = 60.0       # do not alert the same worker for the same thing again within this time
+ALERT_SHOW_SEC = 5.0      # keep an alert's label (e.g. FALL) on the video for this long
 FORGET_SEC = 10.0         # forget a worker ID not seen for this long
 MIN_PERSON_HEIGHT = 60    # ignore people smaller than this (pixels): too far to judge PPE
 HEAD_FRAC = 0.25          # top 25% of the person box is the head region
@@ -71,3 +72,47 @@ SCORE_GOOD = 80           # safety score colours: green from here up,
 SCORE_WARN = 50           # orange from here up, red below
 LIVE_STALE_SEC = 120      # warn if the live view has not changed for this long
 REFRESH_SEC = 5           # default dashboard refresh interval
+
+
+if __name__ == "__main__":
+    # Health check: python config.py  (run it before a demo)
+    import glob
+    import importlib
+    import importlib.util
+    import json
+    import os
+    import sys
+
+    def ok(flag, text):
+        print(f"  [{'OK' if flag else '!!'}] {text}")
+
+    os.environ.setdefault("PYGAME_HIDE_SUPPORT_PROMPT", "1")
+    print(f"Python {sys.version.split()[0]}")
+    for name in ("cv2", "numpy", "ultralytics", "lap", "shapely", "mediapipe", "pygame",
+                 "streamlit", "streamlit_autorefresh", "pandas", "requests", "dotenv"):
+        try:
+            if name == "streamlit_autorefresh":       # importing it outside Streamlit prints a warning
+                assert importlib.util.find_spec(name), "not installed"
+            else:
+                importlib.import_module(name)
+            ok(True, f"package {name}")
+        except Exception as e:  # noqa: BLE001
+            ok(False, f"package {name}: {e}")
+    ok(os.path.exists(MODEL_PATH), f"trained PPE model {MODEL_PATH}"
+       + ("" if os.path.exists(MODEL_PATH) else " missing -> persons only, no helmet/vest checks"))
+    ok(os.path.exists(FALLBACK_MODEL), f"fallback model {FALLBACK_MODEL}"
+       + ("" if os.path.exists(FALLBACK_MODEL) else " missing -> downloaded on first run (needs internet)"))
+    ok(os.path.exists(POSE_MODEL), f"pose model {POSE_MODEL} (needed by MediaPipe 1.x only)")
+    clips = ["siren"] + [f"{k}_{lang}" for k in ("helmet", "vest", "zone", "fall") for lang in LANGS]
+    missing = [c for c in clips if not os.path.exists(os.path.join(AUDIO_DIR, c + ".wav"))]
+    ok(not missing, f"voice clips in {AUDIO_DIR}/" + (f": missing {missing}" if missing else ""))
+    try:
+        with open(ZONES_FILE) as f:
+            zones = json.load(f).get(CAMERA, [])
+        ok(bool(zones), f"{len(zones)} danger zone(s) for {CAMERA} in {ZONES_FILE}")
+    except Exception as e:  # noqa: BLE001
+        ok(False, f"{ZONES_FILE}: {e}")
+    ok(os.path.exists(ENV_FILE), f"{ENV_FILE} (Telegram)" + ("" if os.path.exists(ENV_FILE) else " missing -> no phone alerts"))
+    src_ok = str(VIDEO_SOURCE).isdigit() or str(VIDEO_SOURCE).startswith("rtsp") or os.path.exists(VIDEO_SOURCE)
+    ok(src_ok, f"VIDEO_SOURCE {VIDEO_SOURCE}")
+    print(f"  videos found: {sorted(glob.glob('videos/*.mp4')) or 'none'}")
