@@ -320,7 +320,8 @@ input[type="date"]::-webkit-calendar-picker-indicator { opacity: 0.7; cursor: po
 .toast img { width: 100%; margin-top: var(--s-2); border-radius: var(--r-md); aspect-ratio: 16 / 9; object-fit: cover; background: var(--surface-3); }
 @keyframes toast-in { from { opacity: 0; transform: translateY(8px) scale(0.98); } to { opacity: 1; transform: none; } }
 @keyframes toast-out { to { opacity: 0; transform: translateX(16px); } }
-@media (max-width: 760px) { .toasts { right: var(--s-4); bottom: 80px; } }
+.drawer-open .toasts { right: auto; left: calc(var(--rail-w) + var(--s-5)); }    /* keep the drawer's buttons free */
+@media (max-width: 760px) { .toasts, .drawer-open .toasts { right: var(--s-4); left: auto; bottom: 80px; } }
 
 /* ------------------------------------------------------------------ dialog (shortcut help) */
 .dialog {

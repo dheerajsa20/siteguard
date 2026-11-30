@@ -212,6 +212,7 @@ export function createDrawer({ title = "", labelledBy = "drawer-title", onClose 
       if (api.isOpen) return;
       returnFocus = document.activeElement;
       document.body.append(backdrop, el);
+      document.body.classList.add("drawer-open");
       requestAnimationFrame(() => { backdrop.classList.add("open"); el.classList.add("open"); });
       api.isOpen = true;
       setTimeout(() => el.querySelector("[data-close]").focus(), 30);
@@ -222,7 +223,13 @@ export function createDrawer({ title = "", labelledBy = "drawer-title", onClose 
       backdrop.classList.remove("open");
       el.classList.remove("open");
       setTimeout(() => { backdrop.remove(); el.remove(); }, 220);
-      if (returnFocus && returnFocus.isConnected) returnFocus.focus();
+      document.body.classList.remove("drawer-open");
+      // the list may have been redrawn while the drawer was open: find the same row again
+      let target = returnFocus;
+      if (target && !target.isConnected && target.dataset && target.dataset.id) {
+        target = document.querySelector(`${target.tagName.toLowerCase()}[data-id="${CSS.escape(target.dataset.id)}"]`);
+      }
+      if (target && target.isConnected) target.focus();
       if (onClose) onClose();
     },
   };
