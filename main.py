@@ -205,8 +205,9 @@ def main(argv=None):
                         counts[v["type"]] += 1
                         alerts.alert(v, frame, a.camera)
                         flash.setdefault(v["track_id"], {})[v["type"]] = time.time() + config.ALERT_SHOW_SEC
-                    current = rules.current_violations(det, None, zones)
-                    active = {tid: info["types"] for tid, info in current.items()}
+                    # the overlay shows CONFIRMED violations (same decision as the alerts),
+                    # not one frame's raw guess, so labels do not flicker
+                    active = {p[0]: rules.confirmed_types(p[0]) for p in det.get("persons", [])}
                 except Exception as e:  # noqa: BLE001  keep running whatever a module does
                     print(f"[main] error: {e}")
                 n_processed += 1

@@ -115,3 +115,10 @@ def test_is_fallen_with_crops_uses_aspect_ratio(monkeypatch):
     assert not any(results[:30])                                 # needs 1 s lying first
     assert results[-1] is True
     assert fall.is_fallen(4, np.zeros((0, 0, 3), np.uint8)) is False   # empty crop is safe
+
+
+def test_wide_box_while_pose_says_upright_is_not_a_fall():
+    # a worker bends over with arms out: the box turns wide, but the pose is still upright
+    aspects = [0.4] * 20 + [0.9, 1.5, 2.2, 2.7] + [2.7] * 20
+    angles = [5] * len(aspects)
+    assert first_fall(angles, aspects) is None

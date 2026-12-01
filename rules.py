@@ -32,6 +32,7 @@ _last_alert = {}    # when we last reported it
 _last_seen_id = {}  # track_id -> last time this worker was seen
 _poly_cache = {}    # zone list id -> prepared polygons
 _votes = {}         # (track_id, "no_helmet"/"no_vest") -> deque of (time, evidence)
+_confirmed = {}     # (track_id, type) -> True while the violation is confirmed (for the video overlay)
 
 
 # ---------------------------------------------------------------- geometry
@@ -175,7 +176,10 @@ def current_violations(detections, frame=None, zones=None, now=None):
             types.update(t for t, e in evidence.items() if e < 0)
         if in_any_zone(feet_point(box), zones):
             types.add("zone")
-        if fall_module is not None and frame is not None:
+        # A box cut off by the top or bottom edge of the picture is short and wide, which looks
+        # like a fall: only judge falls for workers fully inside the picture.
+        cut_off = frame is not None and (box[1] <= config.EDGE_MARGIN or box[3] >= frame.shape[0] - config.EDGE_MARGIN)
+        if fall_module is not None and frame is not None and not cut_off:
             crop = frame[max(0, box[1]):box[3], max(0, box[0]):box[2]]
             try:
                 fallen = crop.size and (fall_module.is_fallen(tid, crop) if now is None
@@ -227,7 +231,9 @@ def check(detections, frame, zones, now=None):
             key = (tid, vtype)
             if vtype in ("no_helmet", "no_vest"):
                 # PPE: decided by voting over the last few seconds, not by one frame
-                if not _vote(key, now, info.get("evidence", {}).get(vtype, 0)):
+                confirmed = _vote(key, now, info.get("evidence", {}).get(vtype, 0))
+                _confirmed[key] = confirmed
+                if not confirmed:
                     continue
                 if now - _last_alert.get(key, -1e9) < config.COOLDOWN_SEC:
                     continue
@@ -236,8 +242,10 @@ def check(detections, frame, zones, now=None):
                 continue
             if vtype not in info["types"]:
                 _first_seen.pop(key, None)          # violation stopped: reset its timer
+                _confirmed[key] = False
                 continue
             start = _first_seen.setdefault(key, now)
+            _confirmed[key] = now - start >= _needed(vtype)
             if now - start < _needed(vtype):
                 continue
             if now - _last_alert.get(key, -1e9) < config.COOLDOWN_SEC:
@@ -248,10 +256,16 @@ def check(detections, frame, zones, now=None):
     # forget workers we have not seen for a while
     for tid in [t for t, seen in _last_seen_id.items() if now - seen > config.FORGET_SEC]:
         _last_seen_id.pop(tid, None)
-        for d in (_first_seen, _last_alert, _votes):
+        for d in (_first_seen, _last_alert, _votes, _confirmed):
             for k in [k for k in d if k[0] == tid]:
                 d.pop(k, None)
     return alerts
+
+
+def confirmed_types(track_id):
+    """Violations currently CONFIRMED for a worker (after voting / persistence). The video overlay
+    shows these, not one frame's raw guess, so labels do not flicker."""
+    return {t for (tid, t), on in _confirmed.items() if tid == track_id and on}
 
 
 def zones_changed():
@@ -261,7 +275,7 @@ def zones_changed():
 
 def reset():
     """Clear all state (used by tests and the self-test)."""
-    for d in (_first_seen, _last_alert, _last_seen_id, _poly_cache, _votes):
+    for d in (_first_seen, _last_alert, _last_seen_id, _poly_cache, _votes, _confirmed):
         d.clear()
     if fall_module is not None and hasattr(fall_module, "reset"):
         fall_module.reset()

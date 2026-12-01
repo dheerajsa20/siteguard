@@ -137,17 +137,15 @@ def merge_boxes(boxes, iou=0.5):
 
 
 def refine_with_crops(frame, out):
-    """Two-stage detection: cut out each small worker, enlarge it and look for PPE again.
-    Adds what it finds to `out` (same format) and removes duplicates."""
-    global crop_model
+    """Two-stage detection: cut out each worker, enlarge it and look for helmets/vests on the crop
+    (untracked, so nothing is dropped). Adds what it finds to `out` (same format), de-duplicated."""
     if not (PPE_MODEL and config.PPE_CROP_PASS and out["persons"]):
         return out
     import cv2
-    if crop_model is None:
-        from ultralytics import YOLO
-        crop_model = YOLO(config.MODEL_PATH)
+    m = crop_model if crop_model is not None else _ppe_model()
+    # every worker big enough to judge, closest (largest) first: they are the ones that can be judged
     people = [p for p in out["persons"] if config.MIN_PERSON_HEIGHT * 0.8 <= p[4] - p[2] < config.CROP_MAX_H]
-    people = sorted(people, key=lambda p: p[4] - p[2])[:config.CROP_MAX_PER_FRAME]
+    people = sorted(people, key=lambda p: p[2] - p[4])[:config.CROP_MAX_PER_FRAME]
     crops, places = [], []
     for _, *box in people:
         x1, y1, x2, y2 = crop_window(box, frame.shape)
@@ -158,17 +156,10 @@ def refine_with_crops(frame, out):
         places.append((x1, y1, scale))
     if not crops:
         return out
-    results = crop_model.predict(crops, imgsz=config.CROP_SIZE, conf=config.CROP_CONF, device=DEVICE,
-                                 verbose=False, **_precision_args())
+    results = m.predict(crops, imgsz=config.CROP_SIZE, conf=config.CROP_CONF, device=DEVICE,
+                        verbose=False, **_precision_args())
     found = {k: list(out[k]) for k in PPE_KEYS}
-    for res, (ox, oy, scale) in zip(results, places):
-        b = res.boxes
-        if b is None or len(b) == 0:
-            continue
-        for xyxy, c, p in zip(b.xyxy.cpu().numpy(), b.cls.cpu().numpy().astype(int), b.conf.cpu().numpy()):
-            key = _key(crop_model.names[int(c)])
-            if key in PPE_KEYS:
-                found[key].append(to_frame(xyxy, ox, oy, scale) + (float(p),))
+    _add_ppe(results, places, found)
     for k in PPE_KEYS:
         out[k] = merge_boxes(found[k])
     return out
@@ -182,12 +173,15 @@ def detect(frame):
     out = {"persons": [], "helmets": [], "vests": [], "no_helmets": [], "no_vests": [], "ppe_model": PPE_MODEL}
     if model is None:
         return out
-    # Weak boxes go to the tracker too: it uses them to keep a worker's ID through frames where
-    # the model is unsure. Helmet/vest boxes are filtered by config.CONF below.
+    # The tracker follows PEOPLE ONLY. A tracker outputs only confirmed tracks (seen twice and
+    # confident enough to start one), so helmets and vests sent through it were silently dropped.
+    # Helmets and vests come from refine_with_crops() below instead: a plain detection on each
+    # worker's enlarged crop, nothing filtered by the tracker. Weak person boxes still reach the
+    # tracker so a worker keeps the same ID through uncertain frames.
     tracker = config.TRACKER if os.path.exists(config.TRACKER) else "bytetrack.yaml"
     res = model.track(frame, persist=True, tracker=tracker, imgsz=config.IMGSZ,
                       conf=min(config.CONF, config.TRACK_CONF), device=DEVICE, verbose=False,
-                      **_precision_args())[0]
+                      classes=person_classes(), **_precision_args())[0]
     b = res.boxes
     if b is None or len(b) == 0:
         return out
@@ -203,9 +197,51 @@ def detect(frame):
         elif key and p >= config.CONF:
             out[key].append((int(x1), int(y1), int(x2), int(y2), float(p)))
     try:
-        refine_with_crops(frame, out)          # second, closer look at small workers
-    except Exception as e:  # noqa: BLE001  never lose the frame because of the second look
-        print(f"[detector] crop pass skipped: {e}")
+        if config.PPE_CROP_PASS:
+            refine_with_crops(frame, out)          # helmets/vests from each worker's enlarged crop
+        else:
+            full_frame_ppe(frame, out)             # helmets/vests from one untracked full-frame pass
+    except Exception as e:  # noqa: BLE001  never lose the frame because of PPE detection
+        print(f"[detector] PPE detection skipped: {e}")
+    return out
+
+
+def person_classes():
+    """Class numbers that mean 'person' in the loaded model (the tracker follows only these)."""
+    return [i for i, n in model.names.items() if _key(n) == "persons"] or None
+
+
+def _ppe_model():
+    """A second copy of the PPE model for untracked detection (the first one keeps tracker state)."""
+    global crop_model
+    if crop_model is None:
+        from ultralytics import YOLO
+        crop_model = YOLO(config.MODEL_PATH)
+    return crop_model
+
+
+def _add_ppe(results, places, found):
+    for res, (ox, oy, scale) in zip(results, places):
+        b = res.boxes
+        if b is None or len(b) == 0:
+            continue
+        for xyxy, c, p in zip(b.xyxy.cpu().numpy(), b.cls.cpu().numpy().astype(int), b.conf.cpu().numpy()):
+            key = _key(crop_model.names[int(c)])
+            if key in PPE_KEYS:
+                found[key].append(to_frame(xyxy, ox, oy, scale) + (float(p),))
+
+
+def full_frame_ppe(frame, out):
+    """PPE_CROP_PASS = False: helmets/vests from one untracked pass over the whole frame (faster)."""
+    if not PPE_MODEL:
+        return out
+    m = _ppe_model()
+    res = m.predict(frame, imgsz=config.IMGSZ, conf=config.CONF, device=DEVICE, verbose=False,
+                    **_precision_args())
+    found = {k: list(out[k]) for k in PPE_KEYS}
+    _add_ppe(res, [(0, 0, 1.0)], found)
+    for k in PPE_KEYS:
+        out[k] = merge_boxes(found[k])
     return out
 
 

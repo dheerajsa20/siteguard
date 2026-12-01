@@ -68,7 +68,12 @@ class FallTracker:
         self.forget_old(t)
         angles = [(s[0], s[1]) for s in h if s[1] is not None]
         aspects = [(s[0], s[2]) for s in h if s[2] is not None]
-        return (self.sudden_and_held(angles, t, config.FALL_ANGLE_UPRIGHT, config.FALL_ANGLE_FALLEN) or
+        if self.sudden_and_held(angles, t, config.FALL_ANGLE_UPRIGHT, config.FALL_ANGLE_FALLEN):
+            return True
+        # The box shape is only a backup: a worker bending over or crouching with arms out also
+        # makes a wide box. If the pose model saw the body UPRIGHT in the last second, trust it.
+        recent_upright = any(a < config.FALL_ANGLE_UPRIGHT for ts, a in angles if t - ts <= config.FALL_HOLD_SEC)
+        return (not recent_upright and
                 self.sudden_and_held(aspects, t, config.FALL_ASPECT_UPRIGHT, config.FALL_ASPECT_FALLEN))
 
     @staticmethod

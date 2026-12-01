@@ -13,16 +13,17 @@ TRACKER = "siteguard_botsort.yaml"  # BoT-SORT + re-identification: a worker kee
                                     # even after being lost for a while. Faster but less steady:
                                     # "siteguard_tracker.yaml" (ByteTrack)
 TRACK_CONF = 0.1                    # weak person boxes still go to the tracker so IDs do not change
-IMGSZ = 480                         # image size given to YOLO (smaller = faster)
+IMGSZ = 640                         # image size given to YOLO: the size the model was trained at
+                                    # (480 is faster but misses small people)
 FRAME_SKIP = 2                      # process every Nth frame
 
-# Second look at each worker (two-stage detection, like commercial PPE systems): every worker
-# smaller than CROP_MAX_H is cut out, enlarged to CROP_SIZE and checked again for helmet/vest.
-# Small, distant workers are then judged on a 5-10x bigger picture.
+# Two-stage detection (like commercial PPE systems): the tracker follows people only; then every
+# worker is cut out, resized to CROP_SIZE and checked for helmet/vest on that crop. Small, distant
+# workers are judged on a 5-10x bigger picture, and no helmet/vest is lost in the tracker.
 PPE_CROP_PASS = True                # False = full-frame detection only (faster)
 CROP_SIZE = 320                     # size the worker crop is enlarged to
-CROP_MAX_H = 360                    # workers taller than this are already clear in the full frame
-CROP_MAX_PER_FRAME = 6              # at most this many crops per frame (smallest workers first)
+CROP_MAX_H = 100000                 # (no upper limit: every worker gets a crop)
+CROP_MAX_PER_FRAME = 8              # at most this many workers per frame (closest first); others "unknown"
 CROP_PAD = 0.15                     # margin around the worker box (fraction of its size)
 CROP_CONF = 0.30                    # minimum confidence for helmet/vest found in a crop
 

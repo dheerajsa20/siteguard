@@ -171,3 +171,39 @@ def test_mid_size_worker_needs_explicit_no_vest():
     assert ev == {"no_helmet": -1, "no_vest": 0}
     no_vest_box = (405, 240, 455, 300, 0.8)
     assert evidence(det([mid], no_v=[no_vest_box]))[11]["no_vest"] == -1
+
+
+# ---------------------------------------------------------------- overlay shows confirmed state only
+def test_overlay_shows_confirmed_violations_only():
+    flicker = [det([BIG], [HELMET] if i % 3 == 0 else [], [VEST]) for i in range(40)]
+    run(flicker)
+    assert rules.confirmed_types(7) == set()          # raw frames said "no helmet" 2/3 of the time
+    rules.reset()
+    run([det([BIG], [], [VEST]) for _ in range(40)])
+    assert rules.confirmed_types(7) == {"no_helmet"}
+
+
+def test_tracker_follows_people_only(monkeypatch):
+    """detect() must ask the tracker for person classes only (helmets/vests would be dropped)."""
+    calls = {}
+
+    class FakeModel:
+        names = {0: "Hardhat", 1: "NO-Hardhat", 2: "Person", 3: "Safety Vest"}
+
+        def track(self, frame, **kwargs):
+            calls.update(kwargs)
+            return [SimpleNamespace(boxes=None)]
+
+    monkeypatch.setattr(detector, "model", FakeModel())
+    monkeypatch.setattr(detector, "PPE_MODEL", True)
+    detector.detect(FRAME)
+    assert calls["classes"] == [2]
+
+
+def test_no_fall_check_for_worker_cut_off_by_picture_edge(monkeypatch):
+    calls = []
+    monkeypatch.setattr(rules.fall_module, "is_fallen", lambda tid, crop, now=None: calls.append(tid) or True)
+    cut = (12, 300, 600, 500, 720)                 # bottom of the box touches the bottom edge
+    inside = (13, 600, 300, 700, 600)
+    types = {tid: i["types"] for tid, i in rules.current_violations(det([cut, inside]), FRAME, [], 1.0).items()}
+    assert calls == [13] and "fall" not in types[12] and "fall" in types[13]
