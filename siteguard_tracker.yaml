@@ -1,0 +1,10 @@
+# SiteGuard tracker settings (ByteTrack). Used by detector.py through config.TRACKER.
+# Goal: one ID per worker. The PPE model misses a person in some frames, so lost
+# workers are remembered longer and new IDs are started less easily.
+tracker_type: bytetrack
+track_high_thresh: 0.25   # detections above this are matched first
+track_low_thresh: 0.1     # weaker detections are still used to keep existing tracks alive
+new_track_thresh: 0.5     # a new ID needs a confident detection (default 0.25 made extra IDs)
+track_buffer: 90          # remember a lost worker for 90 tracker updates (default 30)
+match_thresh: 0.8         # how close a box must be to its old track
+fuse_score: True

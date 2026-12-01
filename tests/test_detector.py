@@ -74,3 +74,20 @@ def test_evaluate_table_from_metrics():
     assert rows[0] == ("helmet", 0.9, 0.8, 0.85, 0.5)
     assert rows[1][0] == "person"
     assert rows[-1] == ("all", 0.8, 0.7, 0.75, 0.45)
+
+
+def test_tracker_settings_keep_ids_steady():
+    """siteguard_tracker.yaml must exist and be more patient than Ultralytics' default (30)."""
+    import config
+    path = os.path.join(ROOT, config.TRACKER)
+    assert os.path.exists(path)
+    cfg = {}
+    for line in open(path):
+        line = line.split("#")[0].strip()
+        if ":" in line:
+            k, v = (x.strip() for x in line.split(":", 1))
+            cfg[k] = v if not v.replace(".", "").isdigit() else float(v)
+    assert cfg["tracker_type"] == "bytetrack"
+    assert cfg["track_buffer"] > 30
+    assert cfg["track_low_thresh"] >= config.TRACK_CONF        # weak boxes reach the tracker
+    assert config.TRACK_CONF < config.CONF
