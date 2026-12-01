@@ -16,6 +16,16 @@ TRACK_CONF = 0.1                    # weak person boxes still go to the tracker 
 IMGSZ = 480                         # image size given to YOLO (smaller = faster)
 FRAME_SKIP = 2                      # process every Nth frame
 
+# Second look at each worker (two-stage detection, like commercial PPE systems): every worker
+# smaller than CROP_MAX_H is cut out, enlarged to CROP_SIZE and checked again for helmet/vest.
+# Small, distant workers are then judged on a 5-10x bigger picture.
+PPE_CROP_PASS = True                # False = full-frame detection only (faster)
+CROP_SIZE = 320                     # size the worker crop is enlarged to
+CROP_MAX_H = 360                    # workers taller than this are already clear in the full frame
+CROP_MAX_PER_FRAME = 6              # at most this many crops per frame (smallest workers first)
+CROP_PAD = 0.15                     # margin around the worker box (fraction of its size)
+CROP_CONF = 0.30                    # minimum confidence for helmet/vest found in a crop
+
 # Our dataset's class names -> the contract's keys (case-insensitive).
 # Add names here if Vedh's dataset uses different ones.
 CLASS_MAP = {
@@ -36,6 +46,17 @@ MIN_PERSON_HEIGHT = 60    # ignore people smaller than this (pixels): too far to
 HEAD_FRAC = 0.25          # top 25% of the person box is the head region
 TORSO_FRAC = (0.25, 0.65) # 25%-65% of the box height is the torso region
 VEST_MIN_OVERLAP = 0.30   # a vest must cover 30% of the torso region
+
+# Evidence and voting (fewer false alarms):
+# each frame says "wearing", "not wearing" or "unknown" (head cut off by the frame edge, hidden
+# behind another worker, or worker too small to judge). An alert needs VOTE_RATIO of the usable
+# frames in the last PERSIST_SEC seconds to say "not wearing".
+ABSENCE_MIN_HEIGHT = 120  # a helmet/vest that is simply not seen counts as "not wearing" only for
+                          # workers at least this tall; smaller ones need an explicit no-helmet/no-vest detection
+OCCLUSION_FRAC = 0.35     # head/torso this much covered by another worker -> "unknown"
+EDGE_MARGIN = 4           # a worker box this close to the top edge has the head cut off -> "unknown"
+VOTE_RATIO = 0.8          # share of usable frames that must say "not wearing"
+VOTE_MIN_SAMPLES = 3      # at least this many usable frames in the window
 
 # --- Alerts (Yashwanth) --------------------------------------------------
 LANGS = ["kn", "hi"]      # voice alert languages, played in this order

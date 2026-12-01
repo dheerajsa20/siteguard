@@ -8,6 +8,7 @@ A violation is reported only after it has lasted long enough (persistence)
 and only once per cooldown period per worker, so alerts do not repeat.
 """
 import time
+from collections import deque
 
 import config
 
@@ -30,6 +31,7 @@ _first_seen = {}    # when the violation started
 _last_alert = {}    # when we last reported it
 _last_seen_id = {}  # track_id -> last time this worker was seen
 _poly_cache = {}    # zone list id -> prepared polygons
+_votes = {}         # (track_id, "no_helmet"/"no_vest") -> deque of (time, evidence)
 
 
 # ---------------------------------------------------------------- geometry
@@ -51,7 +53,8 @@ def head_region(p):
     x1, y1, x2, y2 = p
     h, w = y2 - y1, x2 - x1
     pad = 0.10 * w                     # allow helmets slightly wider than the body box
-    return (x1 - pad, y1, x2 + pad, y1 + config.HEAD_FRAC * h)
+    # helmets often stick out above the person box, so the head region starts a little higher
+    return (x1 - pad, y1 - 0.10 * h, x2 + pad, y1 + config.HEAD_FRAC * h)
 
 
 def torso_region(p):
@@ -79,6 +82,44 @@ def has_vest(person, vests):
 def flagged(person, boxes):
     """True if a no_helmet / no_vest box sits inside this person's box."""
     return any(_inside(_centre(b[:4]), person) for b in boxes)
+
+
+def _covered_by_others(region, box, others):
+    """Largest share of `region` covered by another worker standing IN FRONT (0..1).
+    With a camera looking down at a site, the worker whose feet are lower in the picture is
+    closer to the camera, so only those can hide this one."""
+    ra = _area(region)
+    if ra <= 0:
+        return 0.0
+    return max((_intersection(region, o) / ra for o in others if o != box and o[3] > box[3]), default=0.0)
+
+
+def ppe_evidence(box, others, helmets, vests, no_h, no_v, frame_shape=None):
+    """What this frame says about one worker's helmet and vest.
+    Returns {"no_helmet": e, "no_vest": e} with e = -1 not wearing, +1 wearing, 0 unknown.
+    Unknown when the worker is too small, the head is cut off by the top edge of the picture,
+    or the head/torso is hidden behind another worker. A helmet/vest that is simply not seen
+    counts as "not wearing" only for workers tall enough to see it (ABSENCE_MIN_HEIGHT);
+    smaller workers need an explicit no-helmet / no-vest detection."""
+    h = box[3] - box[1]
+    if h < config.MIN_PERSON_HEIGHT:
+        return {"no_helmet": 0, "no_vest": 0}
+    big_enough = h >= config.ABSENCE_MIN_HEIGHT
+    head_cut = frame_shape is not None and box[1] <= config.EDGE_MARGIN
+    out = {}
+    for vtype, region, seen, explicit in (
+            ("no_helmet", head_region(box), has_helmet(box, helmets), flagged(box, no_h)),
+            ("no_vest", torso_region(box), has_vest(box, vests), flagged(box, no_v))):
+        if seen:
+            out[vtype] = +1
+        elif explicit:
+            out[vtype] = -1
+        elif (vtype == "no_helmet" and head_cut) or \
+                _covered_by_others(region, box, others) >= config.OCCLUSION_FRAC or not big_enough:
+            out[vtype] = 0                       # cannot judge from this frame
+        else:
+            out[vtype] = -1                      # clearly visible and nothing found
+    return out
 
 
 def feet_point(p):
@@ -113,17 +154,17 @@ def current_violations(detections, frame=None, zones=None, now=None):
     no_h = detections.get("no_helmets", [])
     no_v = detections.get("no_vests", [])
     ppe_model = bool(helmets or vests or no_h or no_v or detections.get("ppe_model"))
+    frame_shape = frame.shape if frame is not None else None
+    boxes = [(int(p[1]), int(p[2]), int(p[3]), int(p[4])) for p in detections.get("persons", [])]
     out = {}
     for tid, x1, y1, x2, y2 in detections.get("persons", []):
         if tid is None:
             continue
         box = (int(x1), int(y1), int(x2), int(y2))
-        types = set()
-        if ppe_model and (y2 - y1) >= config.MIN_PERSON_HEIGHT:
-            if flagged(box, no_h) or not has_helmet(box, helmets):
-                types.add("no_helmet")
-            if flagged(box, no_v) or not has_vest(box, vests):
-                types.add("no_vest")
+        types, evidence = set(), {"no_helmet": 0, "no_vest": 0}
+        if ppe_model:
+            evidence = ppe_evidence(box, boxes, helmets, vests, no_h, no_v, frame_shape)
+            types.update(t for t, e in evidence.items() if e < 0)
         if in_any_zone(feet_point(box), zones):
             types.add("zone")
         if fall_module is not None and frame is not None:
@@ -137,8 +178,23 @@ def current_violations(detections, frame=None, zones=None, now=None):
                 pass
             except Exception as e:        # noqa: BLE001  never let fall.py crash the loop
                 print(f"[rules] fall check error: {e}")
-        out[tid] = {"box": box, "types": types}
+        out[tid] = {"box": box, "types": types, "evidence": evidence}
     return out
+
+
+def _vote(key, now, evidence):
+    """Add this frame's evidence and decide: True when, over the last PERSIST_SEC seconds,
+    at least VOTE_RATIO of the usable (not unknown) frames said "not wearing"."""
+    dq = _votes.setdefault(key, deque())
+    dq.append((now, evidence))
+    while dq and now - dq[0][0] > config.PERSIST_SEC + 1.0:
+        dq.popleft()
+    if not dq or now - dq[0][0] < config.PERSIST_SEC:
+        return False                             # not watched long enough yet
+    usable = [e for t, e in dq if now - t <= config.PERSIST_SEC and e != 0]
+    if len(usable) < config.VOTE_MIN_SAMPLES:
+        return False
+    return sum(1 for e in usable if e < 0) / len(usable) >= config.VOTE_RATIO
 
 
 def _needed(vtype):
@@ -161,6 +217,15 @@ def check(detections, frame, zones, now=None):
         _last_seen_id[tid] = now
         for vtype in ("no_helmet", "no_vest", "zone", "fall"):
             key = (tid, vtype)
+            if vtype in ("no_helmet", "no_vest"):
+                # PPE: decided by voting over the last few seconds, not by one frame
+                if not _vote(key, now, info.get("evidence", {}).get(vtype, 0)):
+                    continue
+                if now - _last_alert.get(key, -1e9) < config.COOLDOWN_SEC:
+                    continue
+                _last_alert[key] = now
+                alerts.append({"track_id": tid, "type": vtype, "box": info["box"]})
+                continue
             if vtype not in info["types"]:
                 _first_seen.pop(key, None)          # violation stopped: reset its timer
                 continue
@@ -175,7 +240,7 @@ def check(detections, frame, zones, now=None):
     # forget workers we have not seen for a while
     for tid in [t for t, seen in _last_seen_id.items() if now - seen > config.FORGET_SEC]:
         _last_seen_id.pop(tid, None)
-        for d in (_first_seen, _last_alert):
+        for d in (_first_seen, _last_alert, _votes):
             for k in [k for k in d if k[0] == tid]:
                 d.pop(k, None)
     return alerts
@@ -188,7 +253,7 @@ def zones_changed():
 
 def reset():
     """Clear all state (used by tests and the self-test)."""
-    for d in (_first_seen, _last_alert, _last_seen_id, _poly_cache):
+    for d in (_first_seen, _last_alert, _last_seen_id, _poly_cache, _votes):
         d.clear()
     if fall_module is not None and hasattr(fall_module, "reset"):
         fall_module.reset()

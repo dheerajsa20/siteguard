@@ -19,6 +19,8 @@ import os
 import config
 
 model = None          # the YOLO model, loaded by load_model()
+crop_model = None     # a second copy of the PPE model for the worker crops (the first one keeps
+                      # the tracker's state, so it must not be used for other images)
 PPE_MODEL = False     # True when our trained PPE model is in use
 _load_failed = False  # so we only try (and print the error) once
 
@@ -97,6 +99,81 @@ def load_model():
     return model
 
 
+# ------------------------------------------------------------------ second look at each worker
+PPE_KEYS = ("helmets", "vests", "no_helmets", "no_vests")
+
+
+def crop_window(box, frame_shape, pad=None):
+    """The area around a worker box to cut out (with a margin), clipped to the frame."""
+    pad = config.CROP_PAD if pad is None else pad
+    x1, y1, x2, y2 = box
+    w, h = x2 - x1, y2 - y1
+    fh, fw = frame_shape[:2]
+    return (max(0, int(x1 - pad * w)), max(0, int(y1 - pad * h)),
+            min(fw, int(x2 + pad * w)), min(fh, int(y2 + 0.5 * pad * h)))
+
+
+def to_frame(box, ox, oy, scale):
+    """A box found in an enlarged crop -> the same box in frame pixels."""
+    x1, y1, x2, y2 = box
+    return (int(ox + x1 / scale), int(oy + y1 / scale), int(ox + x2 / scale), int(oy + y2 / scale))
+
+
+def _iou(a, b):
+    ix = max(0, min(a[2], b[2]) - max(a[0], b[0]))
+    iy = max(0, min(a[3], b[3]) - max(a[1], b[1]))
+    inter = ix * iy
+    union = (a[2] - a[0]) * (a[3] - a[1]) + (b[2] - b[0]) * (b[3] - b[1]) - inter
+    return inter / union if union > 0 else 0.0
+
+
+def merge_boxes(boxes, iou=0.5):
+    """Remove duplicates (the same helmet found in the frame and in a crop): keep the most confident."""
+    kept = []
+    for b in sorted(boxes, key=lambda b: -b[4]):
+        if all(_iou(b, k) < iou for k in kept):
+            kept.append(b)
+    return kept
+
+
+def refine_with_crops(frame, out):
+    """Two-stage detection: cut out each small worker, enlarge it and look for PPE again.
+    Adds what it finds to `out` (same format) and removes duplicates."""
+    global crop_model
+    if not (PPE_MODEL and config.PPE_CROP_PASS and out["persons"]):
+        return out
+    import cv2
+    if crop_model is None:
+        from ultralytics import YOLO
+        crop_model = YOLO(config.MODEL_PATH)
+    people = [p for p in out["persons"] if config.MIN_PERSON_HEIGHT * 0.8 <= p[4] - p[2] < config.CROP_MAX_H]
+    people = sorted(people, key=lambda p: p[4] - p[2])[:config.CROP_MAX_PER_FRAME]
+    crops, places = [], []
+    for _, *box in people:
+        x1, y1, x2, y2 = crop_window(box, frame.shape)
+        if x2 - x1 < 8 or y2 - y1 < 8:
+            continue
+        scale = config.CROP_SIZE / max(y2 - y1, x2 - x1)
+        crops.append(cv2.resize(frame[y1:y2, x1:x2], None, fx=scale, fy=scale, interpolation=cv2.INTER_LINEAR))
+        places.append((x1, y1, scale))
+    if not crops:
+        return out
+    results = crop_model.predict(crops, imgsz=config.CROP_SIZE, conf=config.CROP_CONF, device=DEVICE,
+                                 verbose=False, **_precision_args())
+    found = {k: list(out[k]) for k in PPE_KEYS}
+    for res, (ox, oy, scale) in zip(results, places):
+        b = res.boxes
+        if b is None or len(b) == 0:
+            continue
+        for xyxy, c, p in zip(b.xyxy.cpu().numpy(), b.cls.cpu().numpy().astype(int), b.conf.cpu().numpy()):
+            key = _key(crop_model.names[int(c)])
+            if key in PPE_KEYS:
+                found[key].append(to_frame(xyxy, ox, oy, scale) + (float(p),))
+    for k in PPE_KEYS:
+        out[k] = merge_boxes(found[k])
+    return out
+
+
 def detect(frame):
     """Contract:
     {'persons': [(track_id, x1, y1, x2, y2)], 'helmets': [(x1, y1, x2, y2, conf)],
@@ -125,6 +202,10 @@ def detect(frame):
                 out["persons"].append((int(tid), int(x1), int(y1), int(x2), int(y2)))
         elif key and p >= config.CONF:
             out[key].append((int(x1), int(y1), int(x2), int(y2), float(p)))
+    try:
+        refine_with_crops(frame, out)          # second, closer look at small workers
+    except Exception as e:  # noqa: BLE001  never lose the frame because of the second look
+        print(f"[detector] crop pass skipped: {e}")
     return out
 
 
