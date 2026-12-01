@@ -76,18 +76,25 @@ def test_evaluate_table_from_metrics():
     assert rows[-1] == ("all", 0.8, 0.7, 0.75, 0.45)
 
 
-def test_tracker_settings_keep_ids_steady():
-    """siteguard_tracker.yaml must exist and be more patient than Ultralytics' default (30)."""
-    import config
-    path = os.path.join(ROOT, config.TRACKER)
-    assert os.path.exists(path)
+def read_tracker(name):
     cfg = {}
-    for line in open(path):
+    for line in open(os.path.join(ROOT, name)):
         line = line.split("#")[0].strip()
         if ":" in line:
             k, v = (x.strip() for x in line.split(":", 1))
             cfg[k] = v if not v.replace(".", "").isdigit() else float(v)
-    assert cfg["tracker_type"] == "bytetrack"
-    assert cfg["track_buffer"] > 30
-    assert cfg["track_low_thresh"] >= config.TRACK_CONF        # weak boxes reach the tracker
+    return cfg
+
+
+def test_tracker_settings_keep_ids_steady():
+    """The default tracker re-identifies lost workers; both SiteGuard tracker files are more
+    patient than Ultralytics' default (30) and let weak boxes keep tracks alive."""
+    import config
+    assert os.path.exists(os.path.join(ROOT, config.TRACKER))
+    default = read_tracker(config.TRACKER)
+    assert default["tracker_type"] == "botsort" and default["with_reid"] == "True"
+    for name in ("siteguard_botsort.yaml", "siteguard_tracker.yaml"):
+        cfg = read_tracker(name)
+        assert cfg["track_buffer"] > 30
+        assert cfg["track_low_thresh"] >= config.TRACK_CONF
     assert config.TRACK_CONF < config.CONF

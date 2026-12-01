@@ -1,0 +1,16 @@
+# SiteGuard tracker with re-identification (BoT-SORT + ReID).
+# Besides position, it remembers what each worker looks like, so a worker who is lost for a
+# while (hidden, missed by the model) gets the SAME ID back instead of a new one.
+# Use it with TRACKER = "siteguard_botsort.yaml" in config.py. Slightly slower than ByteTrack.
+tracker_type: botsort
+track_high_thresh: 0.25
+track_low_thresh: 0.1
+new_track_thresh: 0.5     # a new ID needs a confident detection
+track_buffer: 150         # remember a lost worker for 150 tracker updates
+match_thresh: 0.8
+fuse_score: True
+gmc_method: sparseOptFlow # corrects for a moving camera
+proximity_thresh: 0.5
+appearance_thresh: 0.8
+with_reid: True           # match lost workers by appearance
+model: auto               # use the detector's own features (no extra download)
