@@ -105,8 +105,12 @@ def detect(frame):
     out = {"persons": [], "helmets": [], "vests": [], "no_helmets": [], "no_vests": [], "ppe_model": PPE_MODEL}
     if model is None:
         return out
-    res = model.track(frame, persist=True, tracker="bytetrack.yaml", imgsz=config.IMGSZ,
-                      conf=config.CONF, device=DEVICE, verbose=False, **_precision_args())[0]
+    # Weak boxes go to the tracker too: it uses them to keep a worker's ID through frames where
+    # the model is unsure. Helmet/vest boxes are filtered by config.CONF below.
+    tracker = config.TRACKER if os.path.exists(config.TRACKER) else "bytetrack.yaml"
+    res = model.track(frame, persist=True, tracker=tracker, imgsz=config.IMGSZ,
+                      conf=min(config.CONF, config.TRACK_CONF), device=DEVICE, verbose=False,
+                      **_precision_args())[0]
     b = res.boxes
     if b is None or len(b) == 0:
         return out
@@ -119,7 +123,7 @@ def detect(frame):
         if key == "persons":
             if tid is not None:                   # the tracker has not confirmed it yet
                 out["persons"].append((int(tid), int(x1), int(y1), int(x2), int(y2)))
-        elif key:
+        elif key and p >= config.CONF:
             out[key].append((int(x1), int(y1), int(x2), int(y2), float(p)))
     return out
 
