@@ -154,13 +154,16 @@ Self-tests of each module:
 | `python dashboard.py` | Prints today's numbers without a browser |
 | `python -m console.server` | Calls every console API route once and prints the status codes |
 
-Helper scripts in `scripts/`:
+Helper scripts in `scripts/` (how to use the diagnosis tools together to find where errors come from: `docs/AUDIT.md`, section 5):
 
 | Command | What it does |
 | --- | --- |
 | `python scripts\make_test_video.py` | Synthetic 10 s test video `videos\synthetic.mp4` (coloured boxes as workers) |
 | `python scripts\bench.py --source videos\demo.mp4` | Measures real `detect()` FPS at image size 480 and 640, CPU and GPU |
-| `python scripts\evaluate.py --data path\to\data.yaml` | Precision, recall, mAP50, mAP50-95 per class for `models\ppe.pt` |
+| `python scripts\audit_dataset.py --data path\to\data.yaml --out audit` | Dataset check: class balance, label errors, tiny boxes, duplicate / leaking images, people without helmet labels |
+| `python scripts\evaluate.py --data path\to\data.yaml --split test` | Per class: precision, recall, F1, mAP50, mAP50-95; the same at SiteGuard's threshold; recall by object size; confusion table |
+| `python scripts\diagnose.py --source videos\demo.mp4 --out diag --video` | Runs the whole pipeline on a clip and records every stage; each alert gets a picture and a likely cause (model / threshold / rule / tracking / camera / zone / fall) |
+| `python scripts\score_alerts.py --diag diag --truth truth.csv` | Alert precision / recall / F1 on unseen footage per type and condition; false alarms by cause; why events were missed |
 | `python scripts\compare_people_models.py --source videos\demo.mp4` | Compares models for finding people and keeping IDs (people per frame, distinct IDs, short IDs, speed) and recommends one for `PERSON_MODEL` |
 | `python scripts\extract_frames.py --every 15` | Saves frames from `videos\` to `frames\` for labelling (skips near-duplicates) |
 | `python scripts\fake_data.py` / `--clear` | 40 fake violations for showing the dashboard / remove only the fake ones |

@@ -33,6 +33,7 @@ _last_seen_id = {}  # track_id -> last time this worker was seen
 _poly_cache = {}    # zone list id -> prepared polygons
 _votes = {}         # (track_id, "no_helmet"/"no_vest") -> deque of (time, evidence)
 _confirmed = {}     # (track_id, type) -> True while the violation is confirmed (for the video overlay)
+_last_frame = {}    # what current_violations() said in the last check() (read by scripts/diagnose.py)
 
 
 # ---------------------------------------------------------------- geometry
@@ -110,24 +111,35 @@ def ppe_evidence(box, others, helmets, vests, no_h, no_v, frame_shape=None):
     or the head/torso is hidden behind another worker. A helmet/vest that is simply not seen
     counts as "not wearing" only for workers tall enough to see it (ABSENCE_MIN_HEIGHT);
     smaller workers need an explicit no-helmet / no-vest detection."""
+    detail = ppe_evidence_detail(box, others, helmets, vests, no_h, no_v, frame_shape)
+    return {vtype: e for vtype, (e, _) in detail.items()}
+
+
+def ppe_evidence_detail(box, others, helmets, vests, no_h, no_v, frame_shape=None):
+    """Same decision as ppe_evidence(), plus the reason: {"no_helmet": (e, why), "no_vest": (e, why)}.
+    The reasons are used by scripts/diagnose.py to find where errors come from."""
     h = box[3] - box[1]
     if h < config.MIN_PERSON_HEIGHT:
-        return {"no_helmet": 0, "no_vest": 0}
+        return {"no_helmet": (0, "worker too small"), "no_vest": (0, "worker too small")}
     big_enough = {"no_helmet": h >= config.ABSENCE_MIN_HEIGHT, "no_vest": h >= config.VEST_ABSENCE_MIN_HEIGHT}
     head_cut = frame_shape is not None and box[1] <= config.EDGE_MARGIN
     out = {}
     for vtype, region, seen, explicit in (
             ("no_helmet", head_region(box), has_helmet(box, helmets), flagged(box, no_h)),
             ("no_vest", torso_region(box), has_vest(box, vests), flagged(box, no_v))):
+        item = "helmet" if vtype == "no_helmet" else "vest"
         if seen:
-            out[vtype] = +1
+            out[vtype] = (+1, f"{item} seen")
         elif explicit:
-            out[vtype] = -1
-        elif (vtype == "no_helmet" and head_cut) or \
-                _covered_by_others(region, box, others) >= config.OCCLUSION_FRAC or not big_enough[vtype]:
-            out[vtype] = 0                       # cannot judge from this frame
+            out[vtype] = (-1, f"model says no {item}")
+        elif vtype == "no_helmet" and head_cut:
+            out[vtype] = (0, "head cut off by picture edge")      # cannot judge from this frame
+        elif _covered_by_others(region, box, others) >= config.OCCLUSION_FRAC:
+            out[vtype] = (0, "hidden by worker in front")
+        elif not big_enough[vtype]:
+            out[vtype] = (0, f"no {item} found, worker too small to be sure")
         else:
-            out[vtype] = -1                      # clearly visible and nothing found
+            out[vtype] = (-1, f"no {item} found")                 # clearly visible and nothing found
     return out
 
 
@@ -157,7 +169,7 @@ def in_any_zone(pt, zones):
 def current_violations(detections, frame=None, zones=None, now=None):
     """What is wrong in THIS frame, before persistence/cooldown.
     now: the clock check() uses (video time for files), passed on to fall.py.
-    Returns {track_id: {"box": box, "types": set_of_types}}."""
+    Returns {track_id: {"box", "types": set of types, "evidence": {type: -1/0/+1}, "why": {type: reason}}}."""
     helmets = detections.get("helmets", [])
     vests = detections.get("vests", [])
     no_h = detections.get("no_helmets", [])
@@ -170,9 +182,11 @@ def current_violations(detections, frame=None, zones=None, now=None):
         if tid is None:
             continue
         box = (int(x1), int(y1), int(x2), int(y2))
-        types, evidence = set(), {"no_helmet": 0, "no_vest": 0}
+        types, evidence, why = set(), {"no_helmet": 0, "no_vest": 0}, {"no_helmet": "", "no_vest": ""}
         if ppe_model:
-            evidence = ppe_evidence(box, boxes, helmets, vests, no_h, no_v, frame_shape)
+            detail = ppe_evidence_detail(box, boxes, helmets, vests, no_h, no_v, frame_shape)
+            evidence = {t: e for t, (e, _) in detail.items()}
+            why = {t: w for t, (_, w) in detail.items()}
             types.update(t for t, e in evidence.items() if e < 0)
         if in_any_zone(feet_point(box), zones):
             types.add("zone")
@@ -190,7 +204,7 @@ def current_violations(detections, frame=None, zones=None, now=None):
                 pass
             except Exception as e:        # noqa: BLE001  never let fall.py crash the loop
                 print(f"[rules] fall check error: {e}")
-        out[tid] = {"box": box, "types": types, "evidence": evidence}
+        out[tid] = {"box": box, "types": types, "evidence": evidence, "why": why}
     return out
 
 
@@ -223,6 +237,8 @@ def check(detections, frame, zones, now=None):
     lasted long enough and are not in cooldown."""
     now = time.time() if now is None else now
     current = current_violations(detections, frame, zones, now)
+    _last_frame.clear()
+    _last_frame.update(current)
     alerts = []
 
     for tid, info in current.items():
@@ -268,6 +284,18 @@ def confirmed_types(track_id):
     return {t for (tid, t), on in _confirmed.items() if tid == track_id and on}
 
 
+def last_frame():
+    """{track_id: {"box", "types", "evidence", "why"}} from the last check() (for diagnosis)."""
+    return dict(_last_frame)
+
+
+def vote_share(track_id, vtype, now):
+    """Share of usable frames in the voting window that said "not wearing" (0..1), or None if no
+    usable frame yet. An alert needs at least VOTE_RATIO (for diagnosis)."""
+    usable = [e for t, e in _votes.get((track_id, vtype), ()) if now - t <= config.PERSIST_SEC and e != 0]
+    return sum(1 for e in usable if e < 0) / len(usable) if usable else None
+
+
 def zones_changed():
     """Call after loading new zones (forgets the prepared polygons)."""
     _poly_cache.clear()
@@ -275,7 +303,7 @@ def zones_changed():
 
 def reset():
     """Clear all state (used by tests and the self-test)."""
-    for d in (_first_seen, _last_alert, _last_seen_id, _poly_cache, _votes, _confirmed):
+    for d in (_first_seen, _last_alert, _last_seen_id, _poly_cache, _votes, _confirmed, _last_frame):
         d.clear()
     if fall_module is not None and hasattr(fall_module, "reset"):
         fall_module.reset()

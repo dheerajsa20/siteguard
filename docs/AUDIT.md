@@ -59,7 +59,7 @@ dashboard.py (fallback) ──────── reads the same, read-only
    box-shape backup is ignored while the pose model sees the body upright.
 7. Earlier: person IDs changed often (tracker forgot workers after ~1-2 s) → patient tracker + ReID.
 
-All fixes have tests (`python -m pytest tests -q`: 85 passed).
+All fixes have tests (`python -m pytest tests -q`).
 
 ## 4. What the accuracy depends on (measured)
 
@@ -103,7 +103,37 @@ own video:** `python scripts/compare_people_models.py --source videos/<clip>.mp4
 repository. To measure it: run one clip, open every alert in the console, and count correct vs false
 alerts (alert precision); then watch the clip and count missed violations (alert recall).
 
-## 5. Remaining limits (honest)
+## 5. Finding where the errors come from (before changing the architecture)
+
+Every false or missed alert has one cause in one stage. These tools separate the stages so the fix
+goes to the right place:
+
+| Stage | Question | Tool | What to look at |
+| --- | --- | --- | --- |
+| Dataset | Are the labels right, balanced, without copies? | `scripts/audit_dataset.py` (notebook step 5b) | class balance, label errors, tiny boxes, duplicates / train-test leaks, people with no helmet label |
+| Detection model | Which class is weak, and why? | `scripts/evaluate.py` (notebook step 8) | per-class P / R / F1 at SiteGuard's threshold, recall by object size, confusion (bare head called "helmet"?) |
+| Model size / augmentation | Does a bigger model or more augmentation help on OUR data? | notebook step 11 (+ 12 tuning) | per-class F1 side by side, one change per run, same seed |
+| People + IDs | Which model finds the people and keeps IDs? | `scripts/compare_people_models.py` | people per frame, distinct IDs, short IDs |
+| Whole pipeline | At which stage does each alert go wrong? | `scripts/diagnose.py` | `alerts/` pictures and `alerts.csv` cause: model / threshold / rule / tracking / camera / zone / fall; `trace.csv` per worker per frame |
+| Unseen CCTV | How good are the alerts on new footage, per lighting / angle / occlusion? | `scripts/score_alerts.py` with a truth CSV | precision / recall / F1 per type and condition; false alarms by cause; why each event was missed |
+
+How `diagnose.py` names the cause of a helmet/vest alert (from the worker's frames in the voting
+window): a "no-helmet" box in most frames → **model** (says no helmet); a helmet found only below the
+threshold (0.10–0.30) in ≥30% of frames → **threshold**; a helmet next to the head but outside the head
+area → **rule**; nothing at any confidence → **model** (does not recognise it: dataset). It also notes
+**tracking** (the ID appeared less than PERSIST_SEC + 1 s before the alert) and **camera** (worker
+small in the picture). Zone alerts: feet within 15 px of the line, or feet cut off by the picture
+edge. Falls: decided by the pose angle or by the box shape only.
+
+The cause is a pointer, not a verdict: it says what the pipeline saw; whether the alert was right is
+decided by a person (the `correct` column, or the truth CSV). `score_alerts.py` then shows which
+causes are common in false alarms but rare in correct alerts: that is where to work.
+
+Tested here with planted problems (`tests/test_diagnostics.py`) and run on COCO8 (8 images) and a
+public 2-second crowd clip; **not yet run on the PPE dataset or the team's footage** (neither is in
+this environment).
+
+## 6. Remaining limits (honest)
 
 - **The model is the ceiling.** It was trained on 2,599 public images. Orange vests, unusual helmets,
   night scenes, rain and fisheye cameras are under-represented. NO-Hardhat is the weakest class (0.52).
@@ -118,7 +148,7 @@ alerts (alert precision); then watch the clip and count missed violations (alert
 - **Speed on CPU:** the two-stage pipeline does ~8 detections per second here; a GPU or a laptop with
   Apple Silicon is faster.
 
-## 6. Settings that control accuracy (`config.py`)
+## 7. Settings that control accuracy (`config.py`)
 
 | Setting | Default | Effect |
 | --- | --- | --- |
