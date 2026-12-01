@@ -150,3 +150,24 @@ class _Arr:
 
     def numpy(self):
         return self.a
+
+
+# ---------------------------------------------------------------- vests
+def test_vest_counts_for_crouching_worker():
+    crouching = (300, 300, 500, 450)               # wide, short box: arms out / bent over
+    vest = (360, 330, 430, 400, 0.9)               # a real vest, but small compared with the box
+    assert rules.has_vest(crouching, [vest])
+
+
+def test_neighbours_vest_does_not_count():
+    worker = (100, 100, 200, 400)
+    neighbours_vest = (190, 180, 290, 290, 0.9)    # mostly outside this worker's body
+    assert not rules.has_vest(worker, [neighbours_vest])
+
+
+def test_mid_size_worker_needs_explicit_no_vest():
+    mid = (11, 400, 200, 460, 350)                 # 150 px tall: helmet judged, vest only if explicit
+    ev = evidence(det([mid]))[11]
+    assert ev == {"no_helmet": -1, "no_vest": 0}
+    no_vest_box = (405, 240, 455, 300, 0.8)
+    assert evidence(det([mid], no_v=[no_vest_box]))[11]["no_vest"] == -1

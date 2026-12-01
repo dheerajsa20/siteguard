@@ -74,9 +74,17 @@ def has_helmet(person, helmets):
 
 
 def has_vest(person, vests):
-    torso = torso_region(person)
-    ta = _area(torso)
-    return ta > 0 and any(_intersection(v[:4], torso) / ta >= config.VEST_MIN_OVERLAP for v in vests)
+    """A vest belongs to this worker if most of the vest box lies on the worker's body
+    (between 10% and 90% of the box height). Unlike "covers 30% of a fixed torso band",
+    this still works when the worker bends, crouches, carries something or spreads the arms."""
+    x1, y1, x2, y2 = person
+    h = y2 - y1
+    body = (x1, y1 + 0.10 * h, x2, y1 + 0.90 * h)
+    for v in vests:
+        va = _area(v[:4])
+        if va > 0 and _intersection(v[:4], body) / va >= config.VEST_MIN_INSIDE:
+            return True
+    return False
 
 
 def flagged(person, boxes):
@@ -104,7 +112,7 @@ def ppe_evidence(box, others, helmets, vests, no_h, no_v, frame_shape=None):
     h = box[3] - box[1]
     if h < config.MIN_PERSON_HEIGHT:
         return {"no_helmet": 0, "no_vest": 0}
-    big_enough = h >= config.ABSENCE_MIN_HEIGHT
+    big_enough = {"no_helmet": h >= config.ABSENCE_MIN_HEIGHT, "no_vest": h >= config.VEST_ABSENCE_MIN_HEIGHT}
     head_cut = frame_shape is not None and box[1] <= config.EDGE_MARGIN
     out = {}
     for vtype, region, seen, explicit in (
@@ -115,7 +123,7 @@ def ppe_evidence(box, others, helmets, vests, no_h, no_v, frame_shape=None):
         elif explicit:
             out[vtype] = -1
         elif (vtype == "no_helmet" and head_cut) or \
-                _covered_by_others(region, box, others) >= config.OCCLUSION_FRAC or not big_enough:
+                _covered_by_others(region, box, others) >= config.OCCLUSION_FRAC or not big_enough[vtype]:
             out[vtype] = 0                       # cannot judge from this frame
         else:
             out[vtype] = -1                      # clearly visible and nothing found

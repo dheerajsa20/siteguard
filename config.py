@@ -45,7 +45,8 @@ FORGET_SEC = 10.0         # forget a worker ID not seen for this long
 MIN_PERSON_HEIGHT = 60    # ignore people smaller than this (pixels): too far to judge PPE
 HEAD_FRAC = 0.25          # top 25% of the person box is the head region
 TORSO_FRAC = (0.25, 0.65) # 25%-65% of the box height is the torso region
-VEST_MIN_OVERLAP = 0.30   # a vest must cover 30% of the torso region
+VEST_MIN_OVERLAP = 0.30   # (old rule, no longer used)
+VEST_MIN_INSIDE = 0.5     # a vest belongs to a worker if this share of the vest box lies on their body
 
 # Evidence and voting (fewer false alarms):
 # each frame says "wearing", "not wearing" or "unknown" (head cut off by the frame edge, hidden
@@ -53,6 +54,9 @@ VEST_MIN_OVERLAP = 0.30   # a vest must cover 30% of the torso region
 # frames in the last PERSIST_SEC seconds to say "not wearing".
 ABSENCE_MIN_HEIGHT = 120  # a helmet/vest that is simply not seen counts as "not wearing" only for
                           # workers at least this tall; smaller ones need an explicit no-helmet/no-vest detection
+VEST_ABSENCE_MIN_HEIGHT = 200  # same idea for vests: a vest that is simply not seen counts as missing only
+                          # for workers at least this tall (the explicit "NO-Safety Vest" detection is
+                          # much more reliable: precision 0.93 on the test set)
 OCCLUSION_FRAC = 0.35     # head/torso this much covered by another worker -> "unknown"
 EDGE_MARGIN = 4           # a worker box this close to the top edge has the head cut off -> "unknown"
 VOTE_RATIO = 0.8          # share of usable frames that must say "not wearing"
