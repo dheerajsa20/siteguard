@@ -29,14 +29,20 @@ try:
     CUDA = torch.cuda.is_available()
 except Exception:                                 # noqa: BLE001
     CUDA = False
-DEVICE = 0 if CUDA else "cpu"                     # 0 = first GPU
+# Apple Silicon Macs (M1/M2/M3...) have a GPU too: PyTorch calls it "mps"
+try:
+    import torch
+    MPS = (not CUDA) and torch.backends.mps.is_available()
+except Exception:                                 # noqa: BLE001
+    MPS = False
+DEVICE = 0 if CUDA else ("mps" if MPS else "cpu")  # 0 = first NVIDIA GPU
 
 
 def _precision_args():
     """Half precision (FP16) on the GPU only. Older Ultralytics calls it half=True,
     newer versions (8.4+) call it quantize=16 and warn about 'half' on every frame."""
-    if DEVICE == "cpu":
-        return {}                                 # CPU always runs in full precision
+    if DEVICE in ("cpu", "mps"):
+        return {}                                 # CPU and Apple GPU run in full precision (safest)
     try:
         from ultralytics.cfg import DEFAULT_CFG_DICT
         if "quantize" in DEFAULT_CFG_DICT:
@@ -86,7 +92,7 @@ def load_model():
         print(f"[detector] YOLO not available ({e}). detect() will return nothing.")
         return None
 
-    print(f"[detector] device: {'GPU (CUDA, half precision)' if CUDA else 'CPU'}")
+    print(f"[detector] device: {'GPU (CUDA, half precision)' if CUDA else 'Apple GPU (MPS)' if MPS else 'CPU'}")
     print(f"[detector] model classes: {model.names}")
     mapped, unmapped = check_classes(model.names, PPE_MODEL)
     if PPE_MODEL:
