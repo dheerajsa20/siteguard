@@ -9,7 +9,9 @@ CAMERA = "cam1"                     # camera name used in zones.json and the dat
 MODEL_PATH = "models/ppe.pt"        # our trained YOLOv8 model
 FALLBACK_MODEL = "yolov8n.pt"       # stock model (persons only) used until ppe.pt exists
 CONF = 0.4                          # minimum confidence for a helmet / vest detection
-TRACKER = "siteguard_tracker.yaml"  # tracker settings: keep one ID per worker (see that file)
+TRACKER = "siteguard_botsort.yaml"  # BoT-SORT + re-identification: a worker keeps the same ID
+                                    # even after being lost for a while. Faster but less steady:
+                                    # "siteguard_tracker.yaml" (ByteTrack)
 TRACK_CONF = 0.1                    # weak person boxes still go to the tracker so IDs do not change
 IMGSZ = 480                         # image size given to YOLO (smaller = faster)
 FRAME_SKIP = 2                      # process every Nth frame
