@@ -34,7 +34,7 @@ def test_stock_model_keeps_only_people():
 
 
 def test_detect_returns_contract_with_real_model():
-    """Runs the real YOLO code path (stock yolov8n.pt if models/ppe.pt is missing)."""
+    """Runs the real YOLO code path (stock config.PERSON_MODEL for people; no PPE if models/ppe.pt is missing)."""
     if detector.load_model() is None:
         pytest.skip("YOLO model could not be loaded (no ultralytics or no internet for the first download)")
     frame = np.full((720, 1280, 3), 90, np.uint8)
@@ -98,3 +98,36 @@ def test_tracker_settings_keep_ids_steady():
         assert cfg["track_buffer"] > 30
         assert cfg["track_low_thresh"] >= config.TRACK_CONF
     assert config.TRACK_CONF < config.CONF
+
+
+def test_people_and_ppe_come_from_separate_models(monkeypatch, tmp_path):
+    """People (and IDs) from the stock PERSON_MODEL, helmets/vests from ppe.pt."""
+    import config
+    import ultralytics
+    loaded = []
+
+    class FakeYOLO:
+        def __init__(self, path):
+            loaded.append(path)
+            self.names = ({0: "person", 1: "bicycle"} if path == config.PERSON_MODEL
+                          else {0: "Hardhat", 1: "NO-Hardhat", 2: "Person", 3: "Safety Vest"})
+
+    ppe = tmp_path / "ppe.pt"
+    ppe.write_bytes(b"x")
+    monkeypatch.setattr(ultralytics, "YOLO", FakeYOLO)
+    monkeypatch.setattr(config, "MODEL_PATH", str(ppe))
+    monkeypatch.setattr(config, "PERSON_MODEL", "yolo11s.pt")
+    for name, value in (("model", None), ("crop_model", None), ("_load_failed", False)):
+        monkeypatch.setattr(detector, name, value)
+    detector.load_model()
+    assert loaded == ["yolo11s.pt", str(ppe)]
+    assert detector.PPE_MODEL and detector.person_classes() == [0]      # COCO 'person' only
+    assert detector.crop_model.names[0] == "Hardhat"
+
+    # PERSON_MODEL = "" -> the old way: ppe.pt finds people too
+    loaded.clear()
+    monkeypatch.setattr(config, "PERSON_MODEL", "")
+    monkeypatch.setattr(detector, "model", None)
+    monkeypatch.setattr(detector, "crop_model", None)
+    detector.load_model()
+    assert loaded[0] == str(ppe) and detector.person_classes() == [2]

@@ -85,7 +85,7 @@ py -3.11 -m venv venv
 venv\Scripts\activate
 python -m pip install --upgrade pip
 pip install -r requirements.txt
-python -c "import detector; detector.load_model()"    # downloads yolov8n.pt once
+python -c "import detector; detector.load_model()"    # downloads the people model (yolo11s.pt) once
 python fall.py --download-model                        # pose model for MediaPipe 1.x
 python scripts\make_placeholder_audio.py               # beep placeholders for voice clips
 python config.py                                        # health check
@@ -161,6 +161,7 @@ Helper scripts in `scripts/`:
 | `python scripts\make_test_video.py` | Synthetic 10 s test video `videos\synthetic.mp4` (coloured boxes as workers) |
 | `python scripts\bench.py --source videos\demo.mp4` | Measures real `detect()` FPS at image size 480 and 640, CPU and GPU |
 | `python scripts\evaluate.py --data path\to\data.yaml` | Precision, recall, mAP50, mAP50-95 per class for `models\ppe.pt` |
+| `python scripts\compare_people_models.py --source videos\demo.mp4` | Compares models for finding people and keeping IDs (people per frame, distinct IDs, short IDs, speed) and recommends one for `PERSON_MODEL` |
 | `python scripts\extract_frames.py --every 15` | Saves frames from `videos\` to `frames\` for labelling (skips near-duplicates) |
 | `python scripts\fake_data.py` / `--clear` | 40 fake violations for showing the dashboard / remove only the fake ones |
 | `python scripts\stress_alerts.py` | 5 alerts per second for 2 minutes; checks `alert()` never takes 20 ms or more |

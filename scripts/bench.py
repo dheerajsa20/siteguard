@@ -69,7 +69,7 @@ def main():
         print("CUDA not available: GPU rows skipped.")
 
     print(f"\nVideo {a.source}: {len(frames)} frames of {w}x{h}, model "
-          f"{config.MODEL_PATH if detector.PPE_MODEL else config.FALLBACK_MODEL}")
+          f"{config.PERSON_MODEL or (config.MODEL_PATH if detector.PPE_MODEL else config.FALLBACK_MODEL)} (people)")
     print(f"{'device':<6} {'imgsz':>5} {'ms/frame':>9} {'FPS':>7}")
     for name, dev in devices:
         for size in a.sizes:

@@ -6,8 +6,16 @@ VIDEO_SOURCE = "videos/test1.mp4"   # a video file, 0 for webcam, or an rtsp:// 
 CAMERA = "cam1"                     # camera name used in zones.json and the database
 
 # --- Detection (Vedh) ----------------------------------------------------
-MODEL_PATH = "models/ppe.pt"        # our trained YOLOv8 model
-FALLBACK_MODEL = "yolov8n.pt"       # stock model (persons only) used until ppe.pt exists
+MODEL_PATH = "models/ppe.pt"        # our trained model: used for HELMETS and VESTS
+# PEOPLE (and their IDs) come from a separate stock model trained on COCO, which has 260,000+
+# labelled people. Our ppe.pt saw only ~2,600 site photos, so it finds people less reliably,
+# and every missed person makes the tracker lose (and later re-number) that worker.
+# Choices: "yolov8n.pt", "yolov8s.pt", "yolo11n.pt", "yolo11s.pt", "yolo11m.pt" (downloaded once on
+# first run, needs internet, then works offline). "" = ppe.pt finds people too (the old way).
+# Bigger is NOT always better for people (measured, see docs/AUDIT.md): pick with
+#   python scripts/compare_people_models.py --source videos/your_video.mp4
+PERSON_MODEL = ""
+FALLBACK_MODEL = "yolov8n.pt"       # people only, used if PERSON_MODEL is "" and ppe.pt is missing
 CONF = 0.4                          # minimum confidence for a helmet / vest detection
 TRACKER = "siteguard_botsort.yaml"  # BoT-SORT + re-identification: a worker keeps the same ID
                                     # even after being lost for a while. Faster but less steady:
@@ -207,8 +215,9 @@ if __name__ == "__main__":
             ok(False, f"package {name}: {e}")
     ok(os.path.exists(MODEL_PATH), f"trained PPE model {MODEL_PATH}"
        + ("" if os.path.exists(MODEL_PATH) else " missing -> persons only, no helmet/vest checks"))
-    ok(os.path.exists(FALLBACK_MODEL), f"fallback model {FALLBACK_MODEL}"
-       + ("" if os.path.exists(FALLBACK_MODEL) else " missing -> downloaded on first run (needs internet)"))
+    people = PERSON_MODEL or (MODEL_PATH if os.path.exists(MODEL_PATH) else FALLBACK_MODEL)
+    ok(os.path.exists(people), f"people model {people}"
+       + ("" if os.path.exists(people) else " missing -> downloaded on first run (needs internet)"))
     ok(os.path.exists(POSE_MODEL), f"pose model {POSE_MODEL} (needed by MediaPipe 1.x only)")
     clips = ["siren"] + [f"{k}_{lang}" for k in ("helmet", "vest", "zone", "fall") for lang in LANGS]
     missing = [c for c in clips if not os.path.exists(os.path.join(AUDIO_DIR, c + ".wav"))]

@@ -25,7 +25,7 @@ dashboard.py (fallback) ──────── reads the same, read-only
 
 | Feature | Where | How it works | How it was verified | Status |
 | --- | --- | --- | --- | --- |
-| Person detection + tracking | `detector.py`, `siteguard_botsort.yaml` | YOLOv8 at 640; tracker follows people only; BoT-SORT with re-identification keeps a worker's ID after short losses | real model on a 4-person clip (IDs 1-5, camera pans); user's demo video (ID stayed the same) | ✅ |
+| Person detection + tracking | `detector.py`, `siteguard_botsort.yaml` | `ppe.pt` or a stock COCO model (`PERSON_MODEL`) at 640; tracker follows people only; BoT-SORT with re-identification keeps a worker's ID after short losses | real model on a 4-person clip (IDs 1-5, camera pans); user's demo video (ID stayed the same) | ✅ |
 | Helmet / vest detection | `detector.refine_with_crops()` | every worker (up to 8, closest first) cut out with a margin, resized to 320 px, PPE model run on the crop without tracking; boxes mapped back and de-duplicated | unit tests with a fake second-stage model; timing with a same-size model | ✅ (accuracy on user footage: see §4) |
 | Helmet / vest decision | `rules.ppe_evidence()`, `rules._vote()` | wearing / not wearing / unknown per frame; unknown if too small, head cut off by the picture edge, or hidden by a worker in front (feet lower); "not seen" counts only for workers ≥120 px (helmet) / ≥200 px (vest); alert when ≥80% of usable frames in 3 s say "not wearing" | `tests/test_accuracy.py` (flicker, occlusion, small workers, crouching, neighbours' vests) | ✅ |
 | On-screen labels | `main.py`, `rules.confirmed_types()` | the overlay shows the same confirmed decision as the alerts, not one frame's raw guess | unit test | ✅ |
@@ -77,6 +77,28 @@ Speed (this audit's 4-core cloud CPU, not the demo laptops; YOLOv8n-size model, 
 full two-stage pipeline 112 ms per detection at 640. `PPE_CROP_PASS = False` (one untracked full-frame
 PPE pass instead of crops) is faster but worse for small workers.
 
+### Which model should find the people? (measured)
+
+People and their IDs can come from `ppe.pt` (default, `PERSON_MODEL = ""`) or from a stock COCO model
+(`PERSON_MODEL = "yolov8n.pt"`, `"yolo11s.pt"`, ...); helmets and vests always come from `ppe.pt`.
+`scripts/compare_people_models.py` measures this on any video. Result on the only real clip available
+in this environment (Ultralytics' public crowd clip: 62 frames, 640x360, camera looking straight down,
+~38 people; 4-core CPU, tracker `siteguard_botsort.yaml`):
+
+| Person model | People per frame (tracked) | Distinct IDs | IDs living < 2 s | ms per frame |
+| --- | --- | --- | --- | --- |
+| yolov8n.pt | 26.4 | 33 | 14 | 62 |
+| yolov8s.pt | 25.1 | 29 | 10 | 126 |
+| yolo11n.pt | 11.4 | 13 | 5 | 64 |
+| yolo11s.pt | 16.4 | 19 | 5 | 109 |
+| yolo11m.pt | 9.9 | 12 | 5 | 236 |
+
+On this clip the **bigger models found fewer people**, not more (raw boxes at confidence 0.25 on
+the same frame: yolov8n 32, yolo11s 25, yolo11m 15). Fewer IDs here mostly means fewer people found,
+not steadier tracking. The clip is short, grey and seen from above, so it does not predict a
+construction camera; `ppe.pt` could not be tested here (not in the repository). **Choose with your
+own video:** `python scripts/compare_people_models.py --source videos/<clip>.mp4`.
+
 **Not measured yet: alert accuracy on the team's own footage.** The model and videos are not in this
 repository. To measure it: run one clip, open every alert in the console, and count correct vs false
 alerts (alert precision); then watch the clip and count missed violations (alert recall).
@@ -108,4 +130,5 @@ alerts (alert precision); then watch the clip and count missed violations (alert
 | `ABSENCE_MIN_HEIGHT` / `VEST_ABSENCE_MIN_HEIGHT` | 120 / 200 | "not seen" counts as missing only above these heights |
 | `OCCLUSION_FRAC` | 0.35 | head/torso this much hidden by a worker in front → unknown |
 | `VOTE_RATIO` / `PERSIST_SEC` | 0.8 / 3.0 | share of "not wearing" frames needed / voting window |
+| `PERSON_MODEL` | "" (ppe.pt) | which model finds people + IDs; pick with `scripts/compare_people_models.py` |
 | `TRACKER` | siteguard_botsort.yaml | BoT-SORT + ReID (steady IDs); `siteguard_tracker.yaml` is faster |

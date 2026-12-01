@@ -1,11 +1,12 @@
 """Detection + tracking (owner: Vedh).
 
-detect(frame) runs YOLOv8 with ByteTrack and returns the shared contract:
+detect(frame) returns the shared contract:
   {'persons': [(track_id, x1, y1, x2, y2)], 'helmets': [(x1, y1, x2, y2, conf)],
    'vests': [...], 'no_helmets': [...], 'no_vests': [...], 'ppe_model': bool}
 
-- If models/ppe.pt exists it detects persons, helmets and vests (our trained model).
-- Otherwise it uses stock yolov8n.pt and detects persons only (no PPE checks).
+- PEOPLE: a stock COCO model (config.PERSON_MODEL, e.g. yolo11s.pt) + the BoT-SORT tracker (IDs).
+- HELMETS / VESTS: our trained models/ppe.pt, run on each worker's enlarged crop.
+- Without models/ppe.pt it finds people only (no PPE checks).
 - The model is loaded the first time detect() is called (or by load_model()).
 - Uses the GPU with half precision (FP16) only when CUDA is available.
 
@@ -18,9 +19,8 @@ import os
 
 import config
 
-model = None          # the YOLO model, loaded by load_model()
-crop_model = None     # a second copy of the PPE model for the worker crops (the first one keeps
-                      # the tracker's state, so it must not be used for other images)
+model = None          # the PEOPLE model (with the tracker), loaded by load_model()
+crop_model = None     # the PPE model (helmets/vests), never used with the tracker
 PPE_MODEL = False     # True when our trained PPE model is in use
 _load_failed = False  # so we only try (and print the error) once
 
@@ -74,6 +74,11 @@ def _key(class_name, ppe_model=None):
     return config.CLASS_MAP.get(name)
 
 
+def _is_person(class_name):
+    """True if this class of the PEOPLE model means a person (COCO 'person', or ppe.pt's 'Person')."""
+    return config.CLASS_MAP.get(class_name.lower().strip()) == "persons"
+
+
 def load_model():
     """Load the model once. Safe to call many times. Returns the model or None."""
     global model, PPE_MODEL, _load_failed
@@ -81,27 +86,43 @@ def load_model():
         return model
     try:
         from ultralytics import YOLO
-        if os.path.exists(config.MODEL_PATH):
-            model, PPE_MODEL = YOLO(config.MODEL_PATH), True
-            print(f"[detector] loaded PPE model {config.MODEL_PATH}")
-        else:
-            print(f"[detector] {config.MODEL_PATH} not found -> using {config.FALLBACK_MODEL} (persons only)")
-            model, PPE_MODEL = YOLO(config.FALLBACK_MODEL), False   # downloads the first time
     except Exception as e:                        # noqa: BLE001
         _load_failed = True
         print(f"[detector] YOLO not available ({e}). detect() will return nothing.")
         return None
+    PPE_MODEL = os.path.exists(config.MODEL_PATH)
+    if not PPE_MODEL:
+        print(f"[detector] {config.MODEL_PATH} not found -> people only, no helmet/vest checks")
 
-    print(f"[detector] device: {'GPU (CUDA, half precision)' if CUDA else 'Apple GPU (MPS)' if MPS else 'CPU'}")
-    print(f"[detector] model classes: {model.names}")
-    mapped, unmapped = check_classes(model.names, PPE_MODEL)
+    # 1) the PEOPLE model: it finds workers and the tracker gives them IDs
+    if config.PERSON_MODEL:
+        try:
+            model = YOLO(config.PERSON_MODEL)     # downloads the first time
+            print(f"[detector] people + IDs: {config.PERSON_MODEL}")
+        except Exception as e:                    # noqa: BLE001  e.g. first run without internet
+            print(f"[detector] could not load {config.PERSON_MODEL} ({e}) -> finding people with "
+                  f"{config.MODEL_PATH if PPE_MODEL else config.FALLBACK_MODEL} instead")
+    if model is None:
+        try:
+            model = YOLO(config.MODEL_PATH if PPE_MODEL else config.FALLBACK_MODEL)
+            print(f"[detector] people + IDs: {config.MODEL_PATH if PPE_MODEL else config.FALLBACK_MODEL}")
+        except Exception as e:                    # noqa: BLE001
+            _load_failed = True
+            print(f"[detector] no YOLO model could be loaded ({e}). detect() will return nothing.")
+            return None
+    if not person_classes():
+        print("[detector] WARNING: the people model has no 'person' class. Without people nothing can be checked!")
+
+    # 2) the PPE model (ppe.pt): helmets and vests on each worker's crop
     if PPE_MODEL:
+        m = _ppe_model()
+        print(f"[detector] helmets + vests: {config.MODEL_PATH}, classes {m.names}")
+        mapped, unmapped = check_classes(m.names, True)
         print(f"[detector] class mapping: {mapped}")
         if unmapped:
             print(f"[detector] WARNING: these classes are not in config.CLASS_MAP and will be ignored: "
                   f"{unmapped}. Add them to CLASS_MAP if they mean person/helmet/vest.")
-        if "persons" not in mapped.values():
-            print("[detector] WARNING: no class maps to 'persons'. Without people nothing can be checked!")
+    print(f"[detector] device: {'GPU (CUDA, half precision)' if CUDA else 'Apple GPU (MPS)' if MPS else 'CPU'}")
     return model
 
 
@@ -196,12 +217,8 @@ def detect(frame):
     conf = b.conf.cpu().numpy()
     ids = b.id.cpu().numpy().astype(int) if b.id is not None else [None] * len(cls)
     for (x1, y1, x2, y2), c, p, tid in zip(xyxy, cls, conf, ids):
-        key = _key(model.names[int(c)])
-        if key == "persons":
-            if tid is not None:                   # the tracker has not confirmed it yet
-                out["persons"].append((int(tid), int(x1), int(y1), int(x2), int(y2)))
-        elif key and p >= config.CONF:
-            out[key].append((int(x1), int(y1), int(x2), int(y2), float(p)))
+        if _is_person(model.names[int(c)]) and tid is not None:   # None: not confirmed by the tracker yet
+            out["persons"].append((int(tid), int(x1), int(y1), int(x2), int(y2)))
     try:
         if config.PPE_CROP_PASS:
             refine_with_crops(frame, out)          # helmets/vests from each worker's enlarged crop
@@ -214,11 +231,12 @@ def detect(frame):
 
 def person_classes():
     """Class numbers that mean 'person' in the loaded model (the tracker follows only these)."""
-    return [i for i, n in model.names.items() if _key(n) == "persons"] or None
+    return [i for i, n in model.names.items() if _is_person(n)] or None
 
 
 def _ppe_model():
-    """A second copy of the PPE model for untracked detection (the first one keeps tracker state)."""
+    """The PPE model (helmets/vests) for untracked detection. A separate object from the people
+    model, which keeps the tracker's state and must not see other images."""
     global crop_model
     if crop_model is None:
         from ultralytics import YOLO

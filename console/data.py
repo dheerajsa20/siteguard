@@ -504,8 +504,9 @@ def health():
         "live_frame_age": round(age, 1) if age is not None else None,
         "database_ok": database_ok(),
         "model": {"ppe_model": ppe,
-                  "name": os.path.basename(config.MODEL_PATH) if ppe else config.FALLBACK_MODEL,
-                  "description": "PPE model (helmets and vests)" if ppe else "Stock model: people only, no PPE checks"},
+                  "name": os.path.basename(config.MODEL_PATH) if ppe else (config.PERSON_MODEL or config.FALLBACK_MODEL),
+                  "description": ("PPE model (helmets and vests)" if ppe else "Stock model: people only, no PPE checks")
+                  + (f"; people: {config.PERSON_MODEL}" if config.PERSON_MODEL else "")},
         "telegram_configured": telegram_configured(),
         "site_name": config.SITE_NAME,
         "live_fps": config.LIVE_FPS,
