@@ -1,5 +1,9 @@
 # SiteGuard poster (A3): content
 
+The finished poster: `SiteGuard_Poster_A3.pptx` (editable) and `SiteGuard_Poster_A3.pdf` (print).
+The longer texts below the abstract/introduction are background; the poster uses shorter versions to fit
+the required font sizes on A3.
+
 Fonts: headings Times New Roman 24 pt, text Times New Roman 20 pt.
 Block diagram: `docs/poster/block_diagram.png` (3780 x 1884 px, 300 dpi, print quality).
 All numbers below were measured; see `docs/AUDIT.md`.
@@ -28,24 +32,19 @@ Department of ____________________
 
 Guide: ____________________, Designation, Department of ________, RV Institute of Technology and Management, Bengaluru
 
-## 3. Abstract (98 words)
+## 3. Abstract (52 words, as on the poster)
 
-Construction is among the most hazardous occupations, and many accidents involve missing personal
-protective equipment (PPE), entry into dangerous areas, or falls. SiteGuard is an offline
-computer-vision system that watches CCTV or video feeds in real time. A YOLOv8 model fine-tuned on
-2,599 site images detects workers, helmets and safety vests; BoT-SORT tracking gives each worker a
-stable ID; MediaPipe Pose detects falls; and drawn polygons mark danger zones. Confirmed violations
-trigger a siren, voice warnings in four Indian languages, a photo log and Telegram alerts, reviewed
-in a web console. Helmet and vest detection reach 0.91 mAP50.
+SiteGuard is an offline computer-vision system that watches construction-site CCTV in real time. A
+fine-tuned YOLOv8 model detects workers, helmets and vests; BoT-SORT keeps worker IDs; MediaPipe Pose
+detects falls; polygons mark danger zones. Violations trigger a siren, multilingual voice warnings,
+photo logs and Telegram alerts. Helmets and vests reach 0.91 mAP50.
 
-## 4. Introduction (93 words)
+## 4. Introduction (55 words, as on the poster)
 
-Safety officers cannot watch every worker at every moment, and manual CCTV monitoring is tiring and
-error-prone. Many sites already have cameras, but the footage is usually reviewed only after an
-accident. Automatic monitoring can turn these cameras into an early-warning system. The objectives
-of SiteGuard are: (1) detect workers without a helmet or safety vest, (2) detect entry into marked
-danger zones, (3) detect worker falls, (4) alert immediately on site and to the supervisor, and
-(5) run fully offline on an ordinary laptop, so it is affordable and keeps video private.
+Construction is among the most hazardous occupations; many accidents involve missing helmets or vests,
+unsafe areas, or falls. Safety officers cannot watch every worker, and CCTV is usually checked only
+after an accident. SiteGuard turns existing cameras into an early-warning system that alerts workers
+and supervisors immediately and runs fully offline on an ordinary laptop.
 
 ## 5. Methodology / Approach
 
