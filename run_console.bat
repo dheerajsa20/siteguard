@@ -38,7 +38,7 @@ if exist videos\*.mp4 (
 if "%SOURCE%"=="" set "SOURCE=0"
 
 :chosen
-set "LOOP=--loop --realtime"
+set "LOOP=--loop"
 if "%SOURCE%"=="0" set "LOOP="
 if "%SOURCE%"=="1" set "LOOP="
 if not "%LOOP%"=="" if not exist "%SOURCE%" (

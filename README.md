@@ -31,7 +31,7 @@ All settings (thresholds, languages, paths, class names, colours) are in `config
 2. Open the project folder in a terminal and run **`setup.bat`** (needs internet once: packages, models, placeholder sounds).
 3. Put the demo video(s) in the `videos\` folder.
 4. Run **`run_console.bat`**: it closes any SiteGuard detector or console still running from before, starts the
-   detector on the **newest** video in `videos\` (in a loop, at the video's normal speed) and opens the web console
+   detector on the **newest** video in `videos\` (in a loop) and opens the web console
    at http://localhost:8000. To play another video: `run_console.bat videos\other.mp4`. The **Live view** title
    shows which file is playing (e.g. `cam1 · other.mp4`). Draw the danger zones on the **Zones** screen; they apply
    within a second.
@@ -252,6 +252,16 @@ Test videos go in `videos\` (shared on Google Drive, not GitHub). Never commit `
 ---
 
 ## Troubleshooting
+
+**What the boxes mean** (`DRAW_STYLE = "labels"` in `config.py`): every detection shows its class name and confidence,
+e.g. `0.94 Construction-Hat`. Workers are blue (`0.99 Person`), safety gear green, missing gear (`NO-Safety-Vest`) and
+workers with a violation red, and **Attention!** appears bottom-right while anything is wrong. Tracking IDs are hidden
+(`SHOW_IDS = True` shows them); `DRAW_STYLE = "ids"` brings back the older style. To make a smooth annotated video of a
+clip (every frame processed, no live view): `python main.py --source videos\clip.mp4 --save out.mp4 --no-display`.
+
+**The console still says "Connection lost" or shows old screens after an update**: an older console (e.g. from another
+copy of the project) was still running on port 8000, or the browser used old cached files. The console now closes an
+older SiteGuard console on its port when it starts, and loads its files from a new address after every update.
 
 **The console shows an old video / jumps between two videos**: an older detector was still running. `run_console.bat`
 now closes it first, and `main.py` refuses to start while another one runs ("Another SiteGuard detector ... is

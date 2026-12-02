@@ -2,7 +2,7 @@
 REM SiteGuard exhibition demo (older Streamlit dashboard):
 REM   1. closes a SiteGuard detector still running from before
 REM   2. opens the dashboard in a new window (http://localhost:8501)
-REM   3. runs main.py on the video, replaying it forever at its normal speed (--loop --realtime)
+REM   3. runs main.py on the video, replaying it forever (--loop)
 REM Usage:  run_demo.bat                 (the NEWEST video in videos\)
 REM         run_demo.bat videos\other.mp4
 REM         run_demo.bat 0               (webcam)
@@ -39,7 +39,7 @@ echo Playing %VIDEO%
 start "SiteGuard Dashboard" cmd /k "call venv\Scripts\activate.bat && streamlit run dashboard.py"
 echo Waiting 5 seconds for the dashboard to start...
 timeout /t 5 /nobreak >nul
-set "LOOP=--loop --realtime"
+set "LOOP=--loop"
 if "%VIDEO%"=="0" set "LOOP="
 python main.py --source "%VIDEO%" %LOOP%
 echo.

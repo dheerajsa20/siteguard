@@ -16,6 +16,7 @@ TRACKER = "siteguard_botsort.yaml"  # BoT-SORT + re-identification: a worker kee
                                     # "siteguard_tracker.yaml" (ByteTrack)
 TRACK_CONF = 0.1                    # weak person boxes still go to the tracker so IDs do not change
 IMGSZ = 480                         # image size given to YOLO (smaller = faster)
+SHOW_ALL_CLASSES = True             # also draw the model's other classes (mask, cone, machinery...)
 FRAME_SKIP = 2                      # process every Nth frame
 
 # Our dataset's class names -> the contract's keys (case-insensitive).
@@ -85,6 +86,10 @@ DB_PATH = "siteguard.db"
 SNAP_DIR = "snapshots"
 ZONES_FILE = "zones.json"
 LIVE_FRAME = "snapshots/latest.jpg"   # main.py saves the current frame here LIVE_FPS times a second
+DRAW_STYLE = "labels"     # "labels": every box with its class name and confidence ("0.94 Construction-Hat"),
+                          #           missing PPE in red, people in blue, and "Attention!" on a violation
+                          # "ids":    people with their tracking ID ("ID 3: no helmet")
+SHOW_IDS = False          # "labels" style: also show each worker's tracking ID
 LIVE_FPS = 5              # how often main.py saves the live frame (the web console streams it)
 LIVE_JPEG_QUALITY = 80    # smaller = smaller files, faster to save and stream
 LIVE_SHOW_ZONES = False   # draw zones into the live frame? The web console draws them itself;

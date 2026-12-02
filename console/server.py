@@ -24,6 +24,21 @@ import config
 from console import data
 
 STATIC_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static")
+
+
+def _static_version():
+    """Changes whenever a console file changes. The pages load their files from
+    /static/v-<version>/..., so after an update a browser can never keep using old cached
+    JavaScript (an old live.js kept showing "Connection lost" after the fix was installed)."""
+    newest, count = 0.0, 0
+    for folder, _, files in os.walk(STATIC_DIR):
+        for name in files:
+            newest = max(newest, os.path.getmtime(os.path.join(folder, name)))
+            count += 1
+    return f"{int(newest)}{count}"
+
+
+STATIC_VERSION = _static_version() if os.path.isdir(STATIC_DIR) else "0"
 PAGES = {"/", "/overview", "/incidents", "/zones", "/reports", "/settings"}
 
 
@@ -37,6 +52,20 @@ async def lifespan(app):
 
 
 app = FastAPI(title="SiteGuard console", lifespan=lifespan, docs_url="/api/docs", redoc_url=None)
+
+
+@app.middleware("http")
+async def static_versions(request, call_next):
+    """/static/v-<anything>/x is served as /static/x; console files are always re-checked
+    with the server (cheap 304 answers) instead of being cached by guesswork."""
+    path = request.scope["path"]
+    if path.startswith("/static/v-"):
+        rest = path.split("/", 3)[3] if path.count("/") >= 3 else ""
+        request.scope["path"] = "/static/" + rest
+    response = await call_next(request)
+    if request.scope["path"].startswith("/static/"):
+        response.headers["Cache-Control"] = "no-cache"
+    return response
 
 
 def run(fn, *args, **kwargs):
@@ -358,7 +387,9 @@ def _page(name):
     path = os.path.join(STATIC_DIR, name)
     if not os.path.exists(path):
         return Response("The console files are missing (console/static).", media_type="text/plain", status_code=500)
-    return FileResponse(path, media_type="text/html", headers={"Cache-Control": "no-cache"})
+    with open(path, encoding="utf-8") as f:
+        html = f.read().replace('"/static/', f'"/static/v-{STATIC_VERSION}/')
+    return Response(html, media_type="text/html", headers={"Cache-Control": "no-cache"})
 
 
 @app.get("/styleguide")
