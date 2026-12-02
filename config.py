@@ -59,7 +59,9 @@ AUDIO_DIR = "audio"       # siren.wav and {helmet,vest,zone,fall}_{lang}.wav
 SOUND_ENABLED = True      # False = no sound at all (e.g. in a quiet room)
 ALARM_GAP_SEC = 20.0      # after an alarm sound, stay quiet this long (new alerts are still saved
                           # and shown, just not sounded), so the speaker never beeps non-stop
-TELEGRAM_TYPES = ["zone", "fall"]   # only these send a phone alert
+VIOLATION_TYPES = ["no_helmet", "no_vest", "zone", "fall"]
+TELEGRAM_TYPES = ["no_helmet", "no_vest", "zone", "fall"]   # these send a photo to the phone
+                                    # (each worker at most once per COOLDOWN_SEC for the same thing)
 TELEGRAM_ENABLED = True   # False = never send to Telegram (the token in .env is kept)
 ENV_FILE = ".env"         # holds TELEGRAM_TOKEN and TELEGRAM_CHAT_ID (never commit it)
 TELEGRAM_TIMEOUT = 10     # seconds to wait for Telegram before giving up
@@ -120,6 +122,7 @@ EDITABLE = {
     "CONF": (float, 0.1, 0.95),
     "LANGS": (list, 1, len(LANG_NAMES)),      # 1 to 4 language codes, in playing order
     "TELEGRAM_ENABLED": (bool, None, None),
+    "TELEGRAM_TYPES": ("types", 0, len(VIOLATION_TYPES)),   # which violations go to the phone
 }
 DEFAULTS = {name: globals()[name] for name in EDITABLE}   # the values written above
 
@@ -145,6 +148,12 @@ def clean_settings(values):
                 errors[name] = f"must be between {low:g} and {high:g}"
             else:
                 clean[name] = float(value)
+        elif kind == "types":
+            if (not isinstance(value, list) or any(v not in VIOLATION_TYPES for v in value)
+                    or len(set(value)) != len(value)):
+                errors[name] = f"choose from {', '.join(VIOLATION_TYPES)}"
+            else:
+                clean[name] = [t for t in VIOLATION_TYPES if t in value]
         else:  # list of languages
             if (not isinstance(value, list) or not low <= len(value) <= high
                     or any(v not in LANG_NAMES for v in value) or len(set(value)) != len(value)):

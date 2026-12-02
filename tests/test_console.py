@@ -358,3 +358,11 @@ def test_console_recognises_an_old_console_on_windows_netstat(monkeypatch):
            "  TCP    [::]:8000              [::]:0                 LISTENING       4243\n")
     monkeypatch.setattr(subprocess, "run", lambda *a, **k: type("R", (), {"stdout": out})())
     assert start.listening_pids(8000) == {4242, 4243}
+
+
+def test_phone_alert_types_can_be_chosen_in_settings(env):
+    assert config.DEFAULTS["TELEGRAM_TYPES"] == ["no_helmet", "no_vest", "zone", "fall"]
+    r = env.put("/api/settings", json={"values": {"TELEGRAM_TYPES": ["fall", "no_helmet"]}})
+    assert r.status_code == 200 and r.json()["values"]["TELEGRAM_TYPES"] == ["no_helmet", "fall"]
+    bad = env.put("/api/settings", json={"values": {"TELEGRAM_TYPES": ["no_gloves"]}})
+    assert bad.status_code == 422 and "TELEGRAM_TYPES" in bad.json()["errors"]
