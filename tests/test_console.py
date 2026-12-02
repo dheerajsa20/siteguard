@@ -305,6 +305,12 @@ def test_pages_and_unknown_api(env):
         assert r.status_code == 200 and "text/html" in r.headers["content-type"]
     assert env.get("/static/css/tokens.css").status_code == 200
     assert env.get("/static/fonts/InterVariable.woff2").content[:4] == b"wOF2"     # font is vendored
+    # the pages load their files from a versioned path, so a browser never runs old cached code
+    html = env.get("/").text
+    assert '"/static/v-' in html and '"/static/js/' not in html
+    versioned = html.split('src="')[-1].split('"')[0]                           # .../js/app.js
+    r = env.get(versioned)
+    assert r.status_code == 200 and r.headers["cache-control"] == "no-cache" and b"import" in r.content
     r = env.get("/api/nothing-here")
     assert r.status_code == 404 and r.json()["detail"]
 
@@ -340,3 +346,15 @@ def test_fake_data_is_realistic_labelled_and_removable(env):
     conn = sqlite3.connect(config.DB_PATH)
     assert conn.execute("SELECT COUNT(*) FROM incident_status").fetchone()[0] == 0
     assert env.get("/api/incidents", params={"date_from": YESTERDAY.isoformat()}).json()["total"] == before - 1
+
+
+def test_console_recognises_an_old_console_on_windows_netstat(monkeypatch):
+    import subprocess
+    from console import __main__ as start
+    out = ("  Proto  Local Address          Foreign Address        State           PID\n"
+           "  TCP    0.0.0.0:8000           0.0.0.0:0              LISTENING       4242\n"
+           "  TCP    127.0.0.1:8000         127.0.0.1:50000        ESTABLISHED     4242\n"
+           "  TCP    0.0.0.0:18000          0.0.0.0:0              LISTENING       77\n"
+           "  TCP    [::]:8000              [::]:0                 LISTENING       4243\n")
+    monkeypatch.setattr(subprocess, "run", lambda *a, **k: type("R", (), {"stdout": out})())
+    assert start.listening_pids(8000) == {4242, 4243}

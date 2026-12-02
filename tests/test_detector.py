@@ -11,6 +11,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 sys.path.insert(0, os.path.join(ROOT, "scripts"))
 
+import config          # noqa: E402
 import detector        # noqa: E402
 import evaluate        # noqa: E402
 import extract_frames  # noqa: E402
@@ -109,3 +110,35 @@ def test_construction_safety_dataset_names_are_understood():
     assert mapped == {"Construction-Hat": "helmets", "NO-Construction-Hat": "no_helmets",
                       "NO-Safety-Vest": "no_vests", "Person": "persons", "Safety-Vest": "vests"}
     assert "Excavator" in unmapped and "NO-Mask" in unmapped
+
+
+class _T:
+    """Stands in for a torch tensor: .cpu().numpy()."""
+    def __init__(self, a):
+        self.a = np.array(a)
+
+    def cpu(self):
+        return self
+
+    def numpy(self):
+        return self.a
+
+
+def test_detect_reports_class_names_and_confidences(monkeypatch):
+    names = {0: "Person", 1: "Construction-Hat", 2: "NO-Safety-Vest", 3: "NO-Mask", 4: "Safety-Cone"}
+    class Boxes(SimpleNamespace):
+        def __len__(self):
+            return len(self.cls.a)
+    boxes = Boxes(xyxy=_T([[0, 0, 100, 300], [20, 0, 60, 40], [10, 80, 90, 200],
+                                     [30, 40, 50, 60], [200, 200, 220, 240]]),
+                            cls=_T([0, 1, 2, 3, 4]), conf=_T([0.99, 0.94, 0.55, 0.89, 0.7]), id=_T([7, 0, 0, 0, 0]))
+    fake = SimpleNamespace(names=names, track=lambda *a, **k: [SimpleNamespace(boxes=boxes)])
+    monkeypatch.setattr(detector, "model", fake)
+    monkeypatch.setattr(detector, "PPE_MODEL", True)
+    monkeypatch.setattr(config, "SHOW_ALL_CLASSES", True)
+    d = detector.detect(np.zeros((300, 300, 3), np.uint8))
+    assert d["persons"] == [(7, 0, 0, 100, 300)] and d["person_conf"] == {7: pytest.approx(0.99)}
+    assert d["helmets"] == [(20, 0, 60, 40, pytest.approx(0.94))]
+    assert d["no_vests"] == []                       # 0.55 is below NO_PPE_CONF (0.6): no false alarm
+    labels = {(n, k) for n, _, *_, k in d["labels"]}
+    assert labels == {("Construction-Hat", "good"), ("NO-Mask", "bad"), ("Safety-Cone", "good")}

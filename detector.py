@@ -109,7 +109,9 @@ def detect(frame):
      'vests': [...], 'no_helmets': [...], 'no_vests': [...], 'ppe_model': bool}"""
     load_model()
     out = {"persons": [], "helmets": [], "vests": [], "no_helmets": [], "no_vests": [], "ppe_model": PPE_MODEL,
-           "neg_classes": NEG_CLASSES}
+           "neg_classes": NEG_CLASSES,
+           "labels": [],          # every box to draw: (class name, confidence, x1, y1, x2, y2, kind)
+           "person_conf": {}}     # track_id -> confidence of the person box
     if model is None:
         return out
     # Weak boxes go to the tracker too: it uses them to keep a worker's ID through frames where
@@ -126,12 +128,21 @@ def detect(frame):
     conf = b.conf.cpu().numpy()
     ids = b.id.cpu().numpy().astype(int) if b.id is not None else [None] * len(cls)
     for (x1, y1, x2, y2), c, p, tid in zip(xyxy, cls, conf, ids):
-        key = _key(model.names[int(c)])
+        name = str(model.names[int(c)])
+        key = _key(name)
+        box = (int(x1), int(y1), int(x2), int(y2))
         if key == "persons":
             if tid is not None:                   # the tracker has not confirmed it yet
-                out["persons"].append((int(tid), int(x1), int(y1), int(x2), int(y2)))
-        elif key and p >= (config.NO_PPE_CONF if key in ("no_helmets", "no_vests") else config.CONF):
-            out[key].append((int(x1), int(y1), int(x2), int(y2), float(p)))
+                out["persons"].append((int(tid), *box))
+                out["person_conf"][int(tid)] = float(p)
+            continue
+        negative = key in ("no_helmets", "no_vests") or name.lower().startswith("no-")
+        if p < (config.NO_PPE_CONF if negative else config.CONF):
+            continue
+        if key:
+            out[key].append((*box, float(p)))
+        if key or config.SHOW_ALL_CLASSES:        # e.g. Mask, Safety-Cone, Machinery: drawn only
+            out["labels"].append((name, float(p), *box, "bad" if negative else "good"))
     return out
 
 

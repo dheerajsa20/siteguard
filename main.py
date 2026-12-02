@@ -28,6 +28,7 @@ import rules
 import alerts
 
 COLOURS = {"ok": (60, 200, 60), "bad": (0, 0, 255), "helmet": (255, 200, 0), "vest": (0, 165, 255)}
+LABEL_COLOURS = {"person": (255, 80, 0), "good": (0, 200, 0), "bad": (0, 0, 255)}   # BGR: blue, green, red
 SHORT = {"no_helmet": "no helmet", "no_vest": "no vest", "zone": "ZONE", "fall": "FALL"}
 
 
@@ -92,7 +93,64 @@ def draw_zone_layer(frame, zones):
     return frame
 
 
+def put_label(frame, text, x, y, colour, scale=0.5):
+    """Text on a filled box above (x, y), readable on any background."""
+    (tw, th), base = cv2.getTextSize(text, cv2.FONT_HERSHEY_SIMPLEX, scale, 1)
+    y = max(th + base + 2, y)
+    cv2.rectangle(frame, (x, y - th - base - 4), (x + tw + 6, y), colour, -1)
+    cv2.putText(frame, text, (x + 3, y - base - 1), cv2.FONT_HERSHEY_SIMPLEX, scale, (255, 255, 255), 1, cv2.LINE_AA)
+
+
+def corner_box(frame, x1, y1, x2, y2, colour, t=2):
+    """Thin box with thick corners."""
+    cv2.rectangle(frame, (x1, y1), (x2, y2), colour, 1)
+    n = max(6, min(30, (x2 - x1) // 5, (y2 - y1) // 5))
+    for (cx, cy, dx, dy) in ((x1, y1, 1, 1), (x2, y1, -1, 1), (x1, y2, 1, -1), (x2, y2, -1, -1)):
+        cv2.line(frame, (cx, cy), (cx + dx * n, cy), colour, t + 1)
+        cv2.line(frame, (cx, cy), (cx, cy + dy * n), colour, t + 1)
+
+
+def draw_labels(frame, det, active):
+    """Every detection with its class name and confidence ("0.94 Construction-Hat"): people blue,
+    PPE green, missing PPE red, and "Attention!" while anything is wrong."""
+    h, w = frame.shape[:2]
+    scale = max(0.4, min(0.9, w / 2560))          # 0.5 at 1280 px wide, 0.75 at 1920
+    for name, conf, x1, y1, x2, y2, kind in det.get("labels", []):
+        colour = LABEL_COLOURS[kind]
+        corner_box(frame, x1, y1, x2, y2, colour)
+        put_label(frame, f"{conf:.2f} {name}", x1, y1 - 2, colour, scale)
+    if not det.get("labels"):        # older detector results (tests): helmet / vest boxes only
+        for key, colour in (("helmets", "good"), ("vests", "good"), ("no_helmets", "bad"), ("no_vests", "bad")):
+            for x1, y1, x2, y2, conf in det.get(key, []):
+                corner_box(frame, x1, y1, x2, y2, LABEL_COLOURS[colour])
+                put_label(frame, f"{conf:.2f} {key.rstrip('s').replace('_', '-')}", x1, y1 - 2,
+                          LABEL_COLOURS[colour], scale)
+    conf_of = det.get("person_conf", {})
+    for tid, x1, y1, x2, y2 in det.get("persons", []):
+        types = active.get(tid, set())
+        colour = LABEL_COLOURS["bad"] if types else LABEL_COLOURS["person"]
+        corner_box(frame, x1, y1, x2, y2, colour, 3 if types else 2)
+        text = f"{conf_of[tid]:.2f} Person" if tid in conf_of else "Person"
+        if config.SHOW_IDS:
+            text += f" #{tid}"
+        if types:
+            text += ": " + ", ".join(SHORT[t] for t in sorted(types))
+        put_label(frame, text, x1, y1 + int(36 * scale), colour, scale)    # inside, below the top edge:
+                                                                            # the helmet label sits above it
+    cv2.putText(frame, "SITEGUARD - CONSTRUCTION SAFETY DETECTION", (12, int(40 * scale) + 8), cv2.FONT_HERSHEY_SIMPLEX,
+                1.2 * scale, (255, 255, 255), 2, cv2.LINE_AA)
+    if any(active.values()) or any(k == "bad" for *_, k in det.get("labels", [])):
+        text_scale = 2.2 * scale
+        (tw, th), _ = cv2.getTextSize("Attention!", cv2.FONT_HERSHEY_SIMPLEX, text_scale, 3)
+        cv2.putText(frame, "Attention!", (w - tw - 20, h - 24), cv2.FONT_HERSHEY_SIMPLEX, text_scale,
+                    (0, 0, 255), 3, cv2.LINE_AA)
+    return frame
+
+
 def draw(frame, det, zones, active, fps):
+    if config.DRAW_STYLE == "labels":
+        frame = draw_labels(draw_zone_layer(frame, zones), det, active)
+        return draw_fps(frame, fps) if fps is not None else frame
     frame = draw_zone_layer(frame, zones)
     for x1, y1, x2, y2, _ in det.get("helmets", []):
         cv2.rectangle(frame, (x1, y1), (x2, y2), COLOURS["helmet"], 1)
@@ -110,7 +168,9 @@ def draw(frame, det, zones, active, fps):
 
 
 def draw_fps(frame, fps):
-    cv2.putText(frame, f"{fps:.1f} FPS", (10, 28), cv2.FONT_HERSHEY_SIMPLEX, 0.8, (255, 255, 255), 2)
+    text = f"{fps:.1f} FPS"
+    (tw, _), _ = cv2.getTextSize(text, cv2.FONT_HERSHEY_SIMPLEX, 0.8, 2)
+    cv2.putText(frame, text, (frame.shape[1] - tw - 12, 32), cv2.FONT_HERSHEY_SIMPLEX, 0.8, (255, 255, 255), 2)
     return frame
 
 
@@ -183,8 +243,12 @@ def save_live(frame):
 
 def draw_legend(frame, show_keys=True):
     """Small colour key in the bottom-left corner, so visitors understand the boxes."""
-    items = [(COLOURS["ok"], "safe worker"), (COLOURS["bad"], "violation"),
-             (COLOURS["helmet"], "helmet"), (COLOURS["vest"], "vest"), ((0, 0, 255), "danger zone (red area)")]
+    if config.DRAW_STYLE == "labels":
+        items = [(LABEL_COLOURS["person"], "worker"), (LABEL_COLOURS["good"], "safety gear found"),
+                 (LABEL_COLOURS["bad"], "missing gear / violation"), ((0, 0, 255), "danger zone (red area)")]
+    else:
+        items = [(COLOURS["ok"], "safe worker"), (COLOURS["bad"], "violation"),
+                 (COLOURS["helmet"], "helmet"), (COLOURS["vest"], "vest"), ((0, 0, 255), "danger zone (red area)")]
     h = 22 * len(items) + (28 if show_keys else 10)
     y0 = frame.shape[0] - h - 10
     overlay = frame.copy()

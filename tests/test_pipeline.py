@@ -190,3 +190,18 @@ def test_realtime_plays_at_video_speed(video, sandbox):
     t0 = time.time()
     main.main(["--source", video, "--no-display", "--realtime", "--max-frames", "50"])   # 2 s at 25 fps
     assert 1.5 <= time.time() - t0 < 6
+
+
+def test_label_style_names_classes_and_shows_attention():
+    import cv2
+    import numpy as np
+    frame = np.full((720, 1280, 3), 90, np.uint8)
+    det = {"persons": [(1, 100, 100, 400, 700)], "person_conf": {1: 0.99},
+           "labels": [("NO-Safety-Vest", 0.97, 150, 300, 350, 500, "bad")]}
+    out = main.draw_labels(frame.copy(), det, {1: {"no_vest"}})
+    red = (out[:, :, 2] > 200) & (out[:, :, 0] < 60) & (out[:, :, 1] < 60)
+    assert red[600:720, 900:1280].sum() > 500          # "Attention!" in the bottom-right corner
+    calm = main.draw_labels(frame.copy(), {"persons": [(1, 100, 100, 400, 700)]}, {})
+    red = (calm[:, :, 2] > 200) & (calm[:, :, 0] < 60) & (calm[:, :, 1] < 60)
+    assert red.sum() == 0                              # nothing wrong: no red at all
+    assert cv2.mean(calm)[0] != cv2.mean(frame)[0]     # but the worker box was drawn
