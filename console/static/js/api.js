@@ -8,9 +8,9 @@ export class ApiError extends Error {
   }
 }
 
-function query(params = {}) {
+function query(params) {
   const q = new URLSearchParams();
-  for (const [k, v] of Object.entries(params)) {
+  for (const [k, v] of Object.entries(params || {})) {      // null/undefined = no parameters
     if (v !== undefined && v !== null && v !== "") q.set(k, v);
   }
   const s = q.toString();

@@ -160,3 +160,33 @@ def test_main_reloads_zones_saved_while_running(video, sandbox, monkeypatch):
     monkeypatch.setattr(detector, "detect", detect_and_save_zone_once)
     counts = main.main(["--source", video, "--no-display", "--loop", "--max-frames", "500"])
     assert counts["zone"] >= 1, counts
+
+
+def test_only_one_detector_runs_and_it_says_what_it_plays(video, sandbox, monkeypatch):
+    """A second main.py must not start: two detectors wrote the same live frame and the
+    console jumped between an old and a new video."""
+    state = os.path.dirname(config.LIVE_FRAME)
+    lock = main.single_instance()
+    try:
+        with pytest.raises(SystemExit, match="already running"):
+            main.main(["--source", video, "--no-display", "--max-frames", "5"])
+    finally:
+        lock.close()
+    seen = {}
+    real_detect = detector.detect
+
+    def detect_and_peek(frame):
+        with open(os.path.join(state, "detector.json")) as f:
+            seen.update(json.load(f))
+        return real_detect(frame)
+    monkeypatch.setattr(detector, "detect", detect_and_peek)
+    main.main(["--source", video, "--no-display", "--max-frames", "30"])
+    assert seen["source"] == "synthetic.mp4" and seen["camera"] == "cam1"
+    assert not os.path.exists(os.path.join(state, "detector.json"))      # removed on exit
+    assert main.source_label("rtsp://user:secret@10.0.0.5/stream") == "IP camera"
+
+
+def test_realtime_plays_at_video_speed(video, sandbox):
+    t0 = time.time()
+    main.main(["--source", video, "--no-display", "--realtime", "--max-frames", "50"])   # 2 s at 25 fps
+    assert 1.5 <= time.time() - t0 < 6

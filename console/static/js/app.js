@@ -145,8 +145,12 @@ function formatAge(sec) {
 
 // ------------------------------------------------------------------ alerts
 let audio = null;
+let lastChime = 0;
+const CHIME_GAP_MS = 15000;      // several incidents at once ring once, not again and again
 function chime(test = false) {
   if (!state.sound && !test) return;
+  if (!test && Date.now() - lastChime < CHIME_GAP_MS) return;
+  lastChime = Date.now();
   try {
     audio = audio || new AudioContext();
     if (audio.state === "suspended") audio.resume();
@@ -163,9 +167,18 @@ function chime(test = false) {
   } catch { /* no audio output: the toast still shows */ }
 }
 
+// incidents older than this (sent again after a reconnect, or while the tab was hidden)
+// still appear in the feed, but without a pop-up or chime
+const ALERT_MAX_AGE_MS = 60000;
+function isFresh(item) {
+  const t = new Date(item.ts.replace(" ", "T")).getTime();
+  return !Number.isFinite(t) || Date.now() - t < ALERT_MAX_AGE_MS;
+}
+
 function onIncident(item) {
   const m = TYPE_META[item.type] || {};
   const who = `Worker #${item.track_id} · ${item.camera} · ${timeOf(item.ts)}`;
+  if (!isFresh(item)) return;
   if (item.severity === "critical") {
     toast({
       title: m.label || item.label, body: who, tone: "critical", iconName: m.icon,

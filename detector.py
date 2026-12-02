@@ -20,6 +20,7 @@ import config
 
 model = None          # the YOLO model, loaded by load_model()
 PPE_MODEL = False     # True when our trained PPE model is in use
+NEG_CLASSES = False   # True when the model has "NO-helmet" / "NO-vest" classes (see config.PPE_RULE)
 _load_failed = False  # so we only try (and print the error) once
 
 try:
@@ -68,7 +69,7 @@ def _key(class_name, ppe_model=None):
 
 def load_model():
     """Load the model once. Safe to call many times. Returns the model or None."""
-    global model, PPE_MODEL, _load_failed
+    global model, PPE_MODEL, NEG_CLASSES, _load_failed
     if model is not None or _load_failed:
         return model
     try:
@@ -87,7 +88,12 @@ def load_model():
     print(f"[detector] device: {'GPU (CUDA, half precision)' if CUDA else 'CPU'}")
     print(f"[detector] model classes: {model.names}")
     mapped, unmapped = check_classes(model.names, PPE_MODEL)
+    NEG_CLASSES = PPE_MODEL and bool({"no_helmets", "no_vests"} & set(mapped.values()))
     if PPE_MODEL:
+        rule = config.PPE_RULE if config.PPE_RULE != "auto" else ("negative" if NEG_CLASSES else "absence")
+        print(f"[detector] PPE rule: {rule} ("
+              + ("a violation only when the model sees a bare head / missing vest)" if rule == "negative"
+                 else "a violation when no helmet / vest is found on the worker)"))
         print(f"[detector] class mapping: {mapped}")
         if unmapped:
             print(f"[detector] WARNING: these classes are not in config.CLASS_MAP and will be ignored: "
@@ -102,7 +108,8 @@ def detect(frame):
     {'persons': [(track_id, x1, y1, x2, y2)], 'helmets': [(x1, y1, x2, y2, conf)],
      'vests': [...], 'no_helmets': [...], 'no_vests': [...], 'ppe_model': bool}"""
     load_model()
-    out = {"persons": [], "helmets": [], "vests": [], "no_helmets": [], "no_vests": [], "ppe_model": PPE_MODEL}
+    out = {"persons": [], "helmets": [], "vests": [], "no_helmets": [], "no_vests": [], "ppe_model": PPE_MODEL,
+           "neg_classes": NEG_CLASSES}
     if model is None:
         return out
     # Weak boxes go to the tracker too: it uses them to keep a worker's ID through frames where
@@ -123,7 +130,7 @@ def detect(frame):
         if key == "persons":
             if tid is not None:                   # the tracker has not confirmed it yet
                 out["persons"].append((int(tid), int(x1), int(y1), int(x2), int(y2)))
-        elif key and p >= config.CONF:
+        elif key and p >= (config.NO_PPE_CONF if key in ("no_helmets", "no_vests") else config.CONF):
             out[key].append((int(x1), int(y1), int(x2), int(y2), float(p)))
     return out
 

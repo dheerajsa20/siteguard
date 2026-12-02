@@ -175,3 +175,22 @@ def test_missing_clips_and_missing_pygame_never_crash(monkeypatch, capsys):
     assert alerts.flush(5)
     assert wait_until(lambda: alerts._sound_ready is False)
     assert len(db.get_recent()) == 2                             # alerts still recorded
+
+
+def test_alarm_sound_stays_quiet_for_the_gap(monkeypatch):
+    """After an alarm sound, new alerts within ALARM_GAP_SEC are saved but not sounded,
+    so the speaker never beeps non-stop when many alerts come in."""
+    make_placeholder_audio.main(["--out", config.AUDIO_DIR])
+    monkeypatch.setattr(config, "ALARM_GAP_SEC", 0.5)
+    clips_per_alert = 1 + len(config.LANGS)
+    alerts.alert(violation("zone", tid=1), FRAME, "cam1")
+    assert wait_until(lambda: len(FakeSound.played) == clips_per_alert and not alerts.sound_busy())
+    alerts.alert(violation("zone", tid=2), FRAME, "cam1")          # inside the quiet gap: no sound
+    time.sleep(0.2)
+    assert len(FakeSound.played) == clips_per_alert
+    time.sleep(0.5)                                                # the gap is over
+    alerts.alert(violation("zone", tid=3), FRAME, "cam1")
+    assert wait_until(lambda: len(FakeSound.played) == 2 * clips_per_alert)
+    assert alerts.flush(5)
+    with sqlite3.connect(config.DB_PATH) as c:                     # every alert was still recorded
+        assert c.execute("SELECT COUNT(*) FROM violations").fetchone()[0] == 3

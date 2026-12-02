@@ -6,7 +6,8 @@ frame and puts work into queues. Three background threads do the work:
 
   1. record worker:   saves a snapshot JPG and a database row (every alert)
   2. sound worker:    plays siren.wav, then the voice clip in each language
-                      (queue of size 1: if an alert is already playing, skip)
+                      (if an alert is already playing, or one ended less than
+                      config.ALARM_GAP_SEC ago, the new one is not sounded)
   3. Telegram worker: sends the snapshot to a phone for config.TELEGRAM_TYPES
                       (failed sends are retried every 60 s, at most 20 kept)
 
@@ -46,6 +47,7 @@ _started = False
 _sound_ready = None   # None = not tried yet, True = working, False = no sound
 _sounds = {}          # clip name -> pygame Sound
 _playing = False      # True while the sound worker is playing an alert
+_quiet_until = 0.0    # no new alarm sound before this time (config.ALARM_GAP_SEC after the last one)
 _telegram = None      # None = not read yet, False = not configured, (token, chat_id) = ready
 _telegram_down = False   # True after a failed send, so we print only one message
 
@@ -56,11 +58,11 @@ def alert(violation, frame, camera="cam1"):
     try:
         _start_workers()
         _record_q.put((violation, frame.copy(), camera, datetime.now()))
-        if config.SOUND_ENABLED:
+        if config.SOUND_ENABLED and not _playing and time.time() >= _quiet_until:
             try:
                 _sound_q.put_nowait(KINDS.get(violation["type"], violation["type"]))
             except queue.Full:
-                pass                              # an alert is already playing: skip this one
+                pass                              # an alert is already waiting: skip this one
     except Exception as e:  # noqa: BLE001
         print(f"[alerts] error: {e}")
 
@@ -169,7 +171,7 @@ def _play(name):
 
 
 def _sound_worker():
-    global _playing
+    global _playing, _quiet_until
     while True:
         kind = _sound_q.get()
         _playing = True
@@ -181,6 +183,7 @@ def _sound_worker():
         except Exception as e:  # noqa: BLE001
             print(f"[alerts] sound error: {e}")
         finally:
+            _quiet_until = time.time() + config.ALARM_GAP_SEC
             _playing = False
 
 
@@ -279,8 +282,8 @@ def _telegram_worker():
 
 def reset():
     """Forget sound/Telegram state so it is set up again (used by tests)."""
-    global _sound_ready, _telegram, _telegram_down
-    _sound_ready, _telegram, _telegram_down = None, None, False
+    global _sound_ready, _telegram, _telegram_down, _quiet_until
+    _sound_ready, _telegram, _telegram_down, _quiet_until = None, None, False, 0.0
     _sounds.clear()
     _retry.clear()
 

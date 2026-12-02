@@ -203,13 +203,26 @@ def _read_live():
     return body, mtime
 
 
+def _live_tag():
+    try:
+        return f'"{os.path.getmtime(config.LIVE_FRAME):.6f}"'
+    except OSError:
+        return None
+
+
 @app.get("/api/frame")
-async def frame():
-    """The current live frame as one JPEG (the zones editor draws on it)."""
-    body, _ = await run(_read_live)
+async def frame(request: Request):
+    """The current live frame as one JPEG. The live view asks for it a few times a second
+    (short requests, so the browser never runs out of connections) and the zones editor draws
+    on it. Send If-None-Match with the last ETag: an unchanged frame is a tiny 304 answer."""
+    tag = _live_tag()
+    if tag is not None and request.headers.get("if-none-match") == tag:
+        return Response(status_code=304, headers={"Cache-Control": "no-store", "ETag": tag})
+    body, mtime = await run(_read_live)
     if body is None:
         raise HTTPException(404, "No live frame yet. Start main.py.")
-    return Response(body, media_type="image/jpeg", headers={"Cache-Control": "no-store"})
+    return Response(body, media_type="image/jpeg",
+                    headers={"Cache-Control": "no-store", "ETag": f'"{mtime:.6f}"'})
 
 
 @app.get("/api/stream/live")

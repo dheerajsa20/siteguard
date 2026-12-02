@@ -207,6 +207,25 @@ def test_frame_and_mjpeg_stream(env):
     assert env.get("/api/frame").content[:2] == b"\xff\xd8"
 
 
+def test_frame_etag_answers_304_when_unchanged(env):
+    write_jpeg(config.LIVE_FRAME, value=10)
+    r = env.get("/api/frame")
+    tag = r.headers["etag"]
+    assert r.status_code == 200 and r.headers["cache-control"] == "no-store"
+    again = env.get("/api/frame", headers={"If-None-Match": tag})
+    assert again.status_code == 304 and again.content == b""
+    later = time.time() + 5
+    os.utime(config.LIVE_FRAME, (later, later))                       # main.py wrote a new frame
+    assert env.get("/api/frame", headers={"If-None-Match": tag}).status_code == 200
+
+
+def test_health_names_the_video_being_played(env):
+    write_jpeg(config.LIVE_FRAME)
+    with open(os.path.join(os.path.dirname(config.LIVE_FRAME), "detector.json"), "w") as f:
+        json.dump({"source": "demo2.mp4", "camera": "cam1", "pid": 1}, f)
+    assert env.get("/api/health").json()["source"] == "demo2.mp4"
+
+
 def test_events_push_new_incidents(env):
     def add_incident():
         time.sleep(0.6)
