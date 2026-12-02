@@ -98,3 +98,14 @@ def test_tracker_settings_keep_ids_steady():
         assert cfg["track_buffer"] > 30
         assert cfg["track_low_thresh"] >= config.TRACK_CONF
     assert config.TRACK_CONF < config.CONF
+
+
+def test_construction_safety_dataset_names_are_understood():
+    """Class names of the Roboflow-style construction-safety models (25 classes, e.g. the
+    'ConstructionSafetyMonitor-YOLOV8' weights): PPE and NO-PPE classes map, the rest is ignored."""
+    names = dict(enumerate(['Excavator', 'Gloves', 'Construction-Hat', 'Ladder', 'Mask', 'NO-Construction-Hat',
+                            'NO-Mask', 'NO-Safety-Vest', 'Person', 'SUV', 'Safety-Cone', 'Safety-Vest', 'bus']))
+    mapped, unmapped = detector.check_classes(names, ppe_model=True)
+    assert mapped == {"Construction-Hat": "helmets", "NO-Construction-Hat": "no_helmets",
+                      "NO-Safety-Vest": "no_vests", "Person": "persons", "Safety-Vest": "vests"}
+    assert "Excavator" in unmapped and "NO-Mask" in unmapped

@@ -8,7 +8,8 @@ Usage:
   python main.py --no-display                      # no window (for testing)
   python main.py --source videos/demo.mp4 --loop   # replay forever (exhibition)
   python main.py --source videos/test1.mp4 --save out.mp4   # also save the annotated video
-Press q in the video window to quit.
+  python main.py --source videos/demo.mp4 --loop --realtime  # play the video at its normal speed
+Press q in the video window to quit. Only one detector runs at a time (a second one stops with a message).
 """
 import argparse
 import json
@@ -113,6 +114,62 @@ def draw_fps(frame, fps):
     return frame
 
 
+def _state_dir():
+    return os.path.dirname(config.LIVE_FRAME) or "."
+
+
+def single_instance():
+    """Lock a file for as long as this detector runs. A second main.py would write the same live
+    frame and play its own (maybe older) video in between: the console then showed the wrong
+    clip and jumped between two videos. Returns the open lock file; close it to release."""
+    os.makedirs(_state_dir(), exist_ok=True)
+    f = open(os.path.join(_state_dir(), "detector.lock"), "a+")
+    try:
+        if os.name == "nt":
+            import msvcrt
+            f.seek(0)
+            msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1)
+        else:
+            import fcntl
+            fcntl.flock(f.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        f.close()
+        raise SystemExit("Another SiteGuard detector (main.py) is already running, maybe with an older video.\n"
+                         "Close its window (the \"SiteGuard detector\" window, or press q in its video window), "
+                         "then start again. run_console.bat and run_demo.bat close it for you.")
+    return f
+
+
+def source_label(src):
+    """What the console shows as the source: the video file name, never a camera password."""
+    s = str(src)
+    if s.isdigit():
+        return f"webcam {s}"
+    if "://" in s:
+        return "IP camera"
+    return os.path.basename(s)
+
+
+def write_detector_info(src, camera):
+    try:
+        with open(os.path.join(_state_dir(), "detector.json"), "w", encoding="utf-8") as f:
+            json.dump({"source": source_label(src), "camera": camera, "pid": os.getpid(),
+                       "started": time.strftime("%Y-%m-%d %H:%M:%S")}, f)
+    except OSError as e:
+        print(f"[main] could not write detector.json: {e}")
+
+
+def remove_detector_info():
+    path = os.path.join(_state_dir(), "detector.json")
+    try:
+        with open(path, encoding="utf-8") as f:
+            mine = json.load(f).get("pid") == os.getpid()
+        if mine:
+            os.remove(path)
+    except (OSError, ValueError, AttributeError):
+        pass
+
+
 def save_live(frame):
     """Save the current annotated frame for the dashboard/console (write then rename, never half a file)."""
     os.makedirs(os.path.dirname(config.LIVE_FRAME) or ".", exist_ok=True)
@@ -151,13 +208,28 @@ def main(argv=None):
     ap.add_argument("--loop", action="store_true", help="replay a video file forever (exhibition demo)")
     ap.add_argument("--save", help="also write the annotated video to this .mp4 file")
     ap.add_argument("--max-frames", type=int, default=0, help="stop after this many frames (0 = no limit)")
+    ap.add_argument("--realtime", action="store_true",
+                    help="video files: play at the video's own speed (drop frames when the computer is too "
+                         "slow, wait when it is too fast) instead of as fast as detection runs")
     a = ap.parse_args(argv)
 
+    lock = single_instance()
+    try:
+        return run(a)
+    finally:
+        remove_detector_info()
+        lock.close()
+
+
+def run(a):
+    print(f"[main] source: {a.source}")
     db.init_db()
     zones = load_zones(a.camera)
     print(f"[main] {len(zones)} danger zone(s) for {a.camera}")
     cap, live = open_source(a.source)
+    write_detector_info(a.source, a.camera)
     reader = LatestFrameReader(cap) if live else None
+    pace = a.realtime and not live
     if a.loop and live:
         print("[main] --loop only works with video files; ignoring it for a live camera")
     win = "SiteGuard (q to quit)"
@@ -165,7 +237,7 @@ def main(argv=None):
     counts = Counter()
     n_frames = n_processed = loops = frames_this_loop = 0
     clock_offset = video_t = 0.0      # --loop: the clock keeps counting up when the video restarts
-    t_start = last_live = time.time()
+    t_start = last_live = play_start = time.time()
     fps, det, active = 0.0, {}, {}
     flash = {}                        # track_id -> {type: show-until time}, keeps alert labels on screen
     writer = None
@@ -183,6 +255,7 @@ def main(argv=None):
                     clock_offset += video_t + 1.0 / (cap.get(cv2.CAP_PROP_FPS) or 25)
                     cap.release()
                     cap, _ = open_source(a.source)
+                    play_start = time.time()
                     loops += 1
                     frames_this_loop = 0
                     print(f"[main] replaying the video (loop {loops})")
@@ -196,7 +269,15 @@ def main(argv=None):
                 # video files: use the video's own clock, so the 3-second rule is right
                 # even when processing runs faster or slower than real time
                 video_t = cap.get(cv2.CAP_PROP_POS_MSEC) / 1000.0
+            if pace:
+                behind = (time.time() - play_start) - video_t
+                if behind < 0:
+                    time.sleep(min(-behind, 0.5))         # faster than the video: wait for it
+                elif behind > 0.2 and frames_this_loop > 1:
+                    continue                              # slower: drop this frame to catch up
+            fresh = False
             if n_frames % config.FRAME_SKIP == 0 or not det:
+                fresh = True
                 t0 = time.time()
                 try:
                     det = detector.detect(frame)
@@ -226,7 +307,9 @@ def main(argv=None):
                 shown_types.setdefault(tid, set()).update(t for t, until in recent.items() if until > wall)
             # the live frame for the console: boxes and labels (the console draws the zones itself)
             live_img = draw(frame, det, zones if config.LIVE_SHOW_ZONES else [], shown_types, None)
-            if time.time() - last_live >= 1.0 / max(1, config.LIVE_FPS):
+            # only frames detected just now: on the others the boxes are from an earlier frame and
+            # lag behind moving workers (that looked like jumping, misplaced boxes in the console)
+            if fresh and time.time() - last_live >= 1.0 / max(1, config.LIVE_FPS):
                 save_live(live_img)
                 last_live = time.time()
             # the window and the saved video also get the red zones and the colour legend

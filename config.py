@@ -9,6 +9,8 @@ CAMERA = "cam1"                     # camera name used in zones.json and the dat
 MODEL_PATH = "models/ppe.pt"        # our trained YOLOv8 model
 FALLBACK_MODEL = "yolov8n.pt"       # stock model (persons only) used until ppe.pt exists
 CONF = 0.4                          # minimum confidence for a helmet / vest detection
+NO_PPE_CONF = 0.6                   # minimum confidence for a "NO-helmet" / "NO-vest" detection
+                                    # (stricter: a wrong one raises a false alarm)
 TRACKER = "siteguard_botsort.yaml"  # BoT-SORT + re-identification: a worker keeps the same ID
                                     # even after being lost for a while. Faster but less steady:
                                     # "siteguard_tracker.yaml" (ByteTrack)
@@ -24,6 +26,10 @@ CLASS_MAP = {
     "vest": "vests", "safety vest": "vests", "safety-vest": "vests",
     "no-hardhat": "no_helmets", "no-helmet": "no_helmets", "head": "no_helmets",
     "no-safety vest": "no_vests", "no-vest": "no_vests",
+    # names used by the Roboflow construction-safety style datasets (e.g. "Construction-Hat")
+    "construction-hat": "helmets", "safety-helmet": "helmets",
+    "no-construction-hat": "no_helmets", "no-safety-helmet": "no_helmets",
+    "no-safety-vest": "no_vests",
 }
 
 # --- Rules (Dheeraj) -----------------------------------------------------
@@ -36,12 +42,22 @@ MIN_PERSON_HEIGHT = 60    # ignore people smaller than this (pixels): too far to
 HEAD_FRAC = 0.25          # top 25% of the person box is the head region
 TORSO_FRAC = (0.25, 0.65) # 25%-65% of the box height is the torso region
 VEST_MIN_OVERLAP = 0.30   # a vest must cover 30% of the torso region
+PPE_RULE = "auto"         # how "no helmet" / "no vest" is decided:
+                          #  "negative": only when the model SEES a bare head / no vest on the worker
+                          #              ("NO-Hardhat", "NO-Safety Vest" classes). Few false alarms:
+                          #              a helmet the model misses (worker bent over, hidden by
+                          #              rebar) is not a violation.
+                          #  "absence":  also when no helmet / vest box is found on the worker.
+                          #              Needed for a model without "NO-..." classes.
+                          #  "auto":     "negative" if the model has "NO-..." classes, else "absence"
 
 # --- Alerts (Yashwanth) --------------------------------------------------
 LANGS = ["kn", "hi"]      # voice alert languages, played in this order
                           # (later: add "ta" for Tamil and "or" for Odia, after recording the clips)
 AUDIO_DIR = "audio"       # siren.wav and {helmet,vest,zone,fall}_{lang}.wav
 SOUND_ENABLED = True      # False = no sound at all (e.g. in a quiet room)
+ALARM_GAP_SEC = 20.0      # after an alarm sound, stay quiet this long (new alerts are still saved
+                          # and shown, just not sounded), so the speaker never beeps non-stop
 TELEGRAM_TYPES = ["zone", "fall"]   # only these send a phone alert
 TELEGRAM_ENABLED = True   # False = never send to Telegram (the token in .env is kept)
 ENV_FILE = ".env"         # holds TELEGRAM_TOKEN and TELEGRAM_CHAT_ID (never commit it)
@@ -95,6 +111,7 @@ EDITABLE = {
     "PERSIST_SEC": (float, 0.5, 30.0),
     "ZONE_PERSIST_SEC": (float, 0.0, 10.0),
     "COOLDOWN_SEC": (float, 5.0, 3600.0),
+    "ALARM_GAP_SEC": (float, 0.0, 600.0),
     "CONF": (float, 0.1, 0.95),
     "LANGS": (list, 1, len(LANG_NAMES)),      # 1 to 4 language codes, in playing order
     "TELEGRAM_ENABLED": (bool, None, None),

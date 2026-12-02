@@ -68,3 +68,23 @@ def test_short_violation_is_ignored():
     for _ in range(40):                     # helmet back on
         assert rules.check(det([HELMET_ON_HEAD], [VEST_ON_TORSO]), None, [], t) == []
         t += 0.1
+
+
+def test_negative_rule_ignores_a_missed_helmet(monkeypatch):
+    """Model with NO-helmet / NO-vest classes: only what the model sees counts, so a worker
+    whose helmet it simply missed (bent over, behind rebar) is not a violation."""
+    monkeypatch.setattr(config, "PPE_RULE", "auto")
+    d = det()                                   # no helmet or vest box found on the worker...
+    d["neg_classes"] = True                     # ...but the model can report bare heads
+    assert rules.current_violations(d)[7]["types"] == set()
+    d["no_helmets"] = [(130, 100, 170, 140, 0.8)]       # it sees a bare head on this worker
+    assert rules.current_violations(d)[7]["types"] == {"no_helmet"}
+
+
+def test_absence_rule_for_models_without_negative_classes(monkeypatch):
+    monkeypatch.setattr(config, "PPE_RULE", "auto")
+    d = det()
+    d["neg_classes"] = False
+    assert rules.current_violations(d)[7]["types"] == {"no_helmet", "no_vest"}
+    monkeypatch.setattr(config, "PPE_RULE", "negative")          # forced
+    assert rules.current_violations(d)[7]["types"] == set()

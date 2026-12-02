@@ -104,6 +104,18 @@ def in_any_zone(pt, zones):
 
 
 # ---------------------------------------------------------------- raw checks
+def ppe_rule(detections):
+    """'negative' or 'absence' (see config.PPE_RULE). In 'auto', a model that has "NO-helmet" /
+    "NO-vest" classes is trusted to report them, so a helmet it merely misses is not a violation."""
+    if config.PPE_RULE in ("negative", "absence"):
+        return config.PPE_RULE
+    neg = detections.get("neg_classes")
+    if neg is None:                    # detections from elsewhere (tests): decide by what is in them
+        neg = bool(detections.get("no_helmets") or detections.get("no_vests"))
+    return "negative" if neg else "absence"
+
+
+
 def current_violations(detections, frame=None, zones=None, now=None):
     """What is wrong in THIS frame, before persistence/cooldown.
     now: the clock check() uses (video time for files), passed on to fall.py.
@@ -113,6 +125,7 @@ def current_violations(detections, frame=None, zones=None, now=None):
     no_h = detections.get("no_helmets", [])
     no_v = detections.get("no_vests", [])
     ppe_model = bool(helmets or vests or no_h or no_v or detections.get("ppe_model"))
+    negative_only = ppe_rule(detections) == "negative"
     out = {}
     for tid, x1, y1, x2, y2 in detections.get("persons", []):
         if tid is None:
@@ -120,9 +133,9 @@ def current_violations(detections, frame=None, zones=None, now=None):
         box = (int(x1), int(y1), int(x2), int(y2))
         types = set()
         if ppe_model and (y2 - y1) >= config.MIN_PERSON_HEIGHT:
-            if flagged(box, no_h) or not has_helmet(box, helmets):
+            if flagged(box, no_h) or (not negative_only and not has_helmet(box, helmets)):
                 types.add("no_helmet")
-            if flagged(box, no_v) or not has_vest(box, vests):
+            if flagged(box, no_v) or (not negative_only and not has_vest(box, vests)):
                 types.add("no_vest")
         if in_any_zone(feet_point(box), zones):
             types.add("zone")

@@ -10,6 +10,8 @@ const NUMBERS = [
     help: "How long a worker's feet must be inside a danger zone before the alarm. Keep it short: entering a zone is critical." },
   { key: "COOLDOWN_SEC", label: "Do not repeat an alarm for", unit: "seconds", min: 5, max: 3600, step: 5,
     help: "After an alarm, the same worker is not alarmed again for the same thing within this time, so sirens do not repeat every second." },
+  { key: "ALARM_GAP_SEC", label: "Quiet time after an alarm sound", unit: "seconds", min: 0, max: 600, step: 5,
+    help: "After the speaker plays an alarm, it stays quiet this long, even if more alerts come in (they are still saved and shown here). 20 s = at most 3 alarm sounds a minute." },
   { key: "CONF", label: "Detection confidence", unit: "0.10 – 0.95", min: 0.1, max: 0.95, step: 0.05,
     help: "How sure the model must be before it counts a person, helmet or vest. Higher = fewer false detections but more missed ones. 0.40 is a good start." },
 ];

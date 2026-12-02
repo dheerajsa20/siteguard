@@ -269,6 +269,21 @@ def live_frame_info():
     return mtime, max(0.0, datetime.now().timestamp() - mtime)
 
 
+def detector_info_path():
+    """main.py writes what it is playing here (next to the live frame)."""
+    return os.path.join(os.path.dirname(config.LIVE_FRAME) or ".", "detector.json")
+
+
+def detector_info():
+    """{'source': 'demo2.mp4', 'camera': 'cam1', ...} from the running main.py, or {}."""
+    try:
+        with open(detector_info_path(), encoding="utf-8") as f:
+            info = json.load(f)
+        return info if isinstance(info, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
 def summary(day, camera=None):
     prev = day - timedelta(days=1)
     today_h, prev_h = hourly_counts(day, camera), hourly_counts(prev, camera)
@@ -499,8 +514,10 @@ def health():
     mtime, age = live_frame_info()
     running = age is not None and age <= config.DETECTOR_ALIVE_SEC
     ppe = os.path.exists(config.MODEL_PATH)
+    info = detector_info() if running else {}
     return {
         "detector_running": running,
+        "source": str(info.get("source") or "") or None,       # the video file main.py is playing
         "live_frame_age": round(age, 1) if age is not None else None,
         "database_ok": database_ok(),
         "model": {"ppe_model": ppe,

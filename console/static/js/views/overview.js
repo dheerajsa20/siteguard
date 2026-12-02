@@ -250,27 +250,53 @@ export async function mount(root, ctx) {
 
   // ---------------------------------------------------------------- live view
   const img = $("#stream", root), liveState = $("#live-state", root), media = $("#live-media", root);
-  let hadFrame = false, streamOn = false, frameWatch = null, wasRunning = null, healthAt = 0;
+  let hadFrame = false, streamOn = false, frameTimer = null, frameTag = null, frameUrl = null, healthAt = 0;
 
+  // The live picture is fetched as single JPEGs a few times a second (an unchanged frame is a tiny
+  // 304 answer). An endless MJPEG stream kept a browser connection open per tab, and old streams
+  // were not always closed, until the browser had none left and the page said "Connection lost".
+  async function pullFrame() {
+    if (document.hidden) return;                               // hidden tab: no traffic
+    try {
+      const res = await fetch("/api/frame", { cache: "no-store", headers: frameTag ? { "If-None-Match": frameTag } : {} });
+      if (res.status !== 200) return;                          // 304 = same frame, 404 = no frame yet
+      frameTag = res.headers.get("ETag");
+      const url = URL.createObjectURL(await res.blob());
+      const next = new Image();
+      next.src = url;
+      try { await next.decode(); } catch { URL.revokeObjectURL(url); return; }   // decode first: no flicker
+      if (!alive || !streamOn) { URL.revokeObjectURL(url); return; }
+      img.src = url;
+      if (frameUrl) URL.revokeObjectURL(frameUrl);
+      frameUrl = url;
+      if (!hadFrame) { hadFrame = true; img.hidden = false; renderLiveState(); }
+    } catch { /* server busy or gone: the health pill explains it; try again next time */ }
+  }
+  async function frameLoop() {
+    frameTimer = null;
+    if (!alive || !streamOn) return;
+    await pullFrame();
+    if (!alive || !streamOn) return;
+    const fps = (state.health && state.health.live_fps) || 5;
+    frameTimer = setTimeout(frameLoop, Math.max(100, 1000 / fps));
+  }
   function startStream() {
-    img.src = `/api/stream/live?t=${Date.now()}`;
+    if (streamOn) return;
     streamOn = true;
-    clearInterval(frameWatch);
-    frameWatch = setInterval(() => {                           // MJPEG has no reliable "loaded" event
-      if (img.naturalWidth > 0) { hadFrame = true; img.hidden = false; renderLiveState(); clearInterval(frameWatch); }
-    }, 250);
+    frameLoop();
   }
   function stopStream() {
-    img.removeAttribute("src");                                // closes the connection
     streamOn = false;
-    clearInterval(frameWatch);
+    clearTimeout(frameTimer);
+    frameTimer = null;
+    if (frameUrl) { URL.revokeObjectURL(frameUrl); frameUrl = null; }
   }
-  img.addEventListener("error", () => { if (alive) setTimeout(() => alive && streamOn && startStream(), 3000); });
 
   function renderLiveState() {
     const h = state.health;
     const running = h && h.detector_running && state.connected;
-    $("#live-cam", root).textContent = state.camera || state.defaultCamera;
+    const source = h && h.detector_running && h.source ? ` · ${h.source}` : "";
+    $("#live-cam", root).textContent = (state.camera || state.defaultCamera) + source;   // e.g. "cam1 · demo2.mp4"
     const badge = $("#live-badge", root);
     badge.dataset.state = running ? "live" : "stopped";
     $("#live-badge-text", root).textContent = running ? "LIVE" : "PAUSED";
@@ -297,9 +323,6 @@ export async function mount(root, ctx) {
 
   function onHealth() {
     healthAt = Date.now();
-    const running = !!(state.health && state.health.detector_running);
-    if (running && wasRunning === false) startStream();       // main.py came back: reconnect the stream
-    wasRunning = running;
     renderLiveState();
     renderLiveTime();
   }

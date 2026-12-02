@@ -29,9 +29,12 @@ All settings (thresholds, languages, paths, class names, colours) are in `config
 
 1. Install **Python 3.11** from [python.org](https://www.python.org/downloads/) and tick **"Add Python to PATH"**.
 2. Open the project folder in a terminal and run **`setup.bat`** (needs internet once: packages, models, placeholder sounds).
-3. Put the demo video in `videos\demo.mp4`.
-4. Run **`run_console.bat`**: the detector starts on the video (in a loop) and the web console opens in the
-   browser at http://localhost:8000. Draw the danger zones on the **Zones** screen; they apply within a second.
+3. Put the demo video(s) in the `videos\` folder.
+4. Run **`run_console.bat`**: it closes any SiteGuard detector or console still running from before, starts the
+   detector on the **newest** video in `videos\` (in a loop, at the video's normal speed) and opens the web console
+   at http://localhost:8000. To play another video: `run_console.bat videos\other.mp4`. The **Live view** title
+   shows which file is playing (e.g. `cam1 · other.mp4`). Draw the danger zones on the **Zones** screen; they apply
+   within a second.
 5. Fallback: `run_demo.bat` starts the older Streamlit dashboard instead.
 
 Every time you open a new terminal, activate the venv first (see Troubleshooting for PowerShell):
@@ -185,6 +188,20 @@ To empty the database (for example before the exhibition): `python -c "import db
    `detector.py` prints the model's class names and warns about any name not in `CLASS_MAP` in `config.py`.
    Add those names to `CLASS_MAP` (lower-case) if they mean person, helmet, vest, no-helmet or no-vest.
 
+### How "no helmet" / "no vest" is decided (`PPE_RULE` in `config.py`)
+
+- **Models with "NO-..." classes** (`NO-Hardhat`, `NO-Construction-Hat`, `NO-Safety-Vest`, ...): a worker is flagged
+  only when the model **sees** a bare head or a missing vest on them, with at least `NO_PPE_CONF` (0.6) confidence.
+  A helmet the model simply misses (worker bent over, hidden behind rebar) is not a violation. This gives far fewer
+  false alarms.
+- **Models without them** (helmet and vest classes only): a worker is flagged when no helmet / vest box is found on
+  their head / torso.
+
+`PPE_RULE = "auto"` (the default) picks the first when the model has "NO-..." classes. `detector.py` prints which rule
+is used. Models trained on Roboflow's construction-site-safety style datasets (classes such as `Construction-Hat`,
+`NO-Construction-Hat`, `Safety-Vest`, `NO-Safety-Vest`, `Person`) work without changes: put the `.pt` file at
+`models\ppe.pt`. Only use weights and videos you have the right to use.
+
 More training data from our own cameras: `python scripts\extract_frames.py`, upload `frames\` to Roboflow, label,
 make a new dataset version and train again.
 
@@ -235,6 +252,14 @@ Test videos go in `videos\` (shared on Google Drive, not GitHub). Never commit `
 ---
 
 ## Troubleshooting
+
+**The console shows an old video / jumps between two videos**: an older detector was still running. `run_console.bat`
+now closes it first, and `main.py` refuses to start while another one runs ("Another SiteGuard detector ... is
+already running"): close the old "SiteGuard detector" window. The Live view title shows which file is playing.
+
+**The alarm beeps too often**: after an alarm sound, the speaker stays quiet for **Quiet time after an alarm sound**
+(Settings screen, `ALARM_GAP_SEC`, default 20 s = at most 3 alarms a minute). Alerts in between are still saved and
+shown. The browser chime rings at most once every 15 s.
 
 **`venv\Scripts\activate` does not work**
 - In **cmd**: `venv\Scripts\activate` (or `venv\Scripts\activate.bat`).
