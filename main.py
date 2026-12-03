@@ -399,11 +399,16 @@ def run(a):
             shown_types = {tid: set(types) for tid, types in active.items()}
             for tid, recent in flash.items():
                 shown_types.setdefault(tid, set()).update(t for t, until in recent.items() if until > wall)
-            # the live frame for the console: boxes and labels (the console draws the zones itself)
+            # the live frame for the console: only frames detected just now (on the others the boxes
+            # are from an earlier frame and lag behind moving workers, which looked like jumping boxes)
+            send_live = fresh and time.time() - last_live >= 1.0 / max(1, config.LIVE_FPS)
+            if not (send_live or a.save or not a.no_display):
+                if a.max_frames and n_frames >= a.max_frames:
+                    break
+                continue                                  # nobody sees this frame: do not draw it
+            # boxes and labels (the console draws the zones itself)
             live_img = draw(frame, det, zones if config.LIVE_SHOW_ZONES else [], shown_types, None)
-            # only frames detected just now: on the others the boxes are from an earlier frame and
-            # lag behind moving workers (that looked like jumping, misplaced boxes in the console)
-            if fresh and time.time() - last_live >= 1.0 / max(1, config.LIVE_FPS):
+            if send_live:
                 save_live(live_img)
                 last_live = time.time()
             # the window and the saved video also get the red zones and the colour legend

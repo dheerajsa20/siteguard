@@ -300,6 +300,9 @@ already running"): close the old "SiteGuard detector" window. The Live view titl
 (Settings screen, `ALARM_GAP_SEC`, default 20 s = at most 3 alarms a minute). Alerts in between are still saved and
 shown. The browser chime rings at most once every 15 s.
 
+**Each alarm plays 3 times**: siren, then every language, repeated **Play each alarm** times (Settings screen,
+`ALARM_REPEAT`, default 3) with a short pause, so workers do not miss it. Set it to 1 for a single round.
+
 **`venv\Scripts\activate` does not work**
 - In **cmd**: `venv\Scripts\activate` (or `venv\Scripts\activate.bat`).
 - In **PowerShell**: `venv\Scripts\Activate.ps1`. If it says *running scripts is disabled on this system*, run once:
@@ -331,6 +334,10 @@ angle still misfires, switch fall alarms off on the **Settings** screen (Fall de
   view or a higher `FRAME_SKIP` helps.
 - Plug in the charger and set Windows power mode to *Best performance*; close Chrome tabs, Teams and games.
 - An NVIDIA GPU is used automatically when PyTorch with CUDA is installed (`detector.py` prints `GPU`).
+- On an Apple Silicon Mac (M1, M2, ...) the Mac's GPU is used automatically (`detector.py` prints
+  `Apple GPU (MPS)`). If that ever fails, it switches to the CPU by itself; `USE_MPS = False` in `config.py` skips it.
+- The console's live view shows only frames the detector has just checked, at most `LIVE_FPS` (15) a second, so a
+  faster detector means a smoother live view.
 - Use a 720p source, not 4K (resizing 4K frames costs time).
 
 **Poor camera quality / missed detections**

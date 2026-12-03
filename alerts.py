@@ -5,9 +5,10 @@ violation. It must never slow down the video loop, so it only copies the
 frame and puts work into queues. Three background threads do the work:
 
   1. record worker:   saves a snapshot JPG and a database row (every alert)
-  2. sound worker:    plays siren.wav, then the voice clip in each language
-                      (if an alert is already playing, or one ended less than
-                      config.ALARM_GAP_SEC ago, the new one is not sounded)
+  2. sound worker:    plays siren.wav, then the voice clip in each language,
+                      config.ALARM_REPEAT times (if an alert is already playing,
+                      or one ended less than config.ALARM_GAP_SEC ago, the new
+                      one is not sounded)
   3. Telegram worker: sends the snapshot to a phone for config.TELEGRAM_TYPES
                       (failed sends are retried every 60 s, at most 20 kept)
 
@@ -45,7 +46,8 @@ _start_lock = threading.Lock()
 _started = False
 
 _sound_ready = None   # None = not tried yet, True = working, False = no sound
-_sounds = {}          # clip name -> pygame Sound
+_sounds = {}          # clip name -> pygame Sound (only while an alarm plays)
+_missing_warned = False   # the "missing voice clips" warning was printed
 _playing = False      # True while the sound worker is playing an alert
 _quiet_until = 0.0    # no new alarm sound before this time (config.ALARM_GAP_SEC after the last one)
 _telegram = None      # None = not read yet, False = not configured, (token, chat_id) = ready
@@ -129,11 +131,13 @@ def clip_names():
     return ["siren"] + [f"{k}_{lang}" for k in ("helmet", "vest", "zone", "fall") for lang in config.LANGS]
 
 
-def _init_sound():
-    """Start pygame's mixer and load all clips, once. Returns True if sound works."""
-    global _sound_ready
-    if _sound_ready is not None:
-        return _sound_ready
+def _open_sound():
+    """Open pygame's mixer and load the clips for one alarm. Returns pygame, or None if there is
+    no sound. The mixer is closed again after every alarm (_close_sound): an open mixer keeps an
+    audio thread busy all the time, which made YOLO (and the video) run at a third of its speed."""
+    global _sound_ready, _missing_warned
+    if _sound_ready is False:
+        return None
     try:
         os.environ.setdefault("PYGAME_HIDE_SUPPORT_PROMPT", "1")
         import pygame
@@ -141,7 +145,7 @@ def _init_sound():
     except Exception as e:  # noqa: BLE001  no pygame, or no audio device
         print(f"[alerts] sound disabled ({e}). Alerts continue without sound.")
         _sound_ready = False
-        return False
+        return None
     missing = []
     for name in clip_names():
         path = os.path.join(config.AUDIO_DIR, name + ".wav")
@@ -152,11 +156,20 @@ def _init_sound():
             _sounds[name] = pygame.mixer.Sound(path)
         except Exception as e:  # noqa: BLE001  broken file
             print(f"[alerts] could not load {path}: {e}")
-    if missing:
+    if missing and not _missing_warned:
         print(f"[alerts] WARNING: missing voice clips in {config.AUDIO_DIR}/: {', '.join(missing)}. "
               f"Run: python scripts/make_placeholder_audio.py")
+        _missing_warned = True
     _sound_ready = True
-    return True
+    return pygame
+
+
+def _close_sound(pygame):
+    _sounds.clear()
+    try:
+        pygame.mixer.quit()
+    except Exception:  # noqa: BLE001
+        pass
 
 
 def _play(name):
@@ -175,14 +188,21 @@ def _sound_worker():
     while True:
         kind = _sound_q.get()
         _playing = True
+        pygame = None
         try:
-            if _init_sound():
-                _play("siren")
-                for lang in config.LANGS:
-                    _play(f"{kind}_{lang}")
+            pygame = _open_sound()
+            if pygame:
+                for n in range(max(1, int(config.ALARM_REPEAT))):   # siren + every language, N times,
+                    if n:                                           # so workers do not miss it
+                        time.sleep(config.ALARM_REPEAT_PAUSE)
+                    _play("siren")
+                    for lang in config.LANGS:
+                        _play(f"{kind}_{lang}")
         except Exception as e:  # noqa: BLE001
             print(f"[alerts] sound error: {e}")
         finally:
+            if pygame:
+                _close_sound(pygame)
             _quiet_until = time.time() + config.ALARM_GAP_SEC
             _playing = False
 
@@ -282,8 +302,8 @@ def _telegram_worker():
 
 def reset():
     """Forget sound/Telegram state so it is set up again (used by tests)."""
-    global _sound_ready, _telegram, _telegram_down, _quiet_until
-    _sound_ready, _telegram, _telegram_down, _quiet_until = None, None, False, 0.0
+    global _sound_ready, _telegram, _telegram_down, _quiet_until, _missing_warned
+    _sound_ready, _telegram, _telegram_down, _quiet_until, _missing_warned = None, None, False, 0.0, False
     _sounds.clear()
     _retry.clear()
 
@@ -305,9 +325,11 @@ if __name__ == "__main__":
         print(f"alert({vtype}) returned in {1000 * (time.perf_counter() - t0):.1f} ms")
     print("all rows written:", flush(10))
     print("rows:", [(r["track_id"], r["type"]) for r in db.get_recent()])
-    print("Playing the first alert sound (siren + each language), if a speaker is available...")
-    end = time.time() + 30
+    print(f"Playing the first alert sound (siren + each language, {int(config.ALARM_REPEAT)} times), "
+          "if a speaker is available...")
+    end = time.time() + 90
     while sound_busy() and time.time() < end:
         time.sleep(0.1)
-    print(f"sound working: {_sound_ready}, clips loaded: {sorted(_sounds)}")
+    found = [c for c in clip_names() if os.path.exists(os.path.join(config.AUDIO_DIR, c + ".wav"))]
+    print(f"sound working: {_sound_ready}, clips found: {found}")
     print("alerts self-test done. Files in", tmp)

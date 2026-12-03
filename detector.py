@@ -26,16 +26,18 @@ _load_failed = False  # so we only try (and print the error) once
 try:
     import torch
     CUDA = torch.cuda.is_available()
+    # Apple Silicon Macs (M1, M2, M3, ...) have a GPU too: PyTorch calls it "mps"
+    MPS = (not CUDA) and config.USE_MPS and torch.backends.mps.is_available()
 except Exception:                                 # noqa: BLE001
-    CUDA = False
-DEVICE = 0 if CUDA else "cpu"                     # 0 = first GPU
+    CUDA = MPS = False
+DEVICE = 0 if CUDA else ("mps" if MPS else "cpu")  # 0 = first NVIDIA GPU
 
 
 def _precision_args():
     """Half precision (FP16) on the GPU only. Older Ultralytics calls it half=True,
     newer versions (8.4+) call it quantize=16 and warn about 'half' on every frame."""
-    if DEVICE == "cpu":
-        return {}                                 # CPU always runs in full precision
+    if DEVICE in ("cpu", "mps"):
+        return {}                                 # CPU and Apple GPU run in full precision
     try:
         from ultralytics.cfg import DEFAULT_CFG_DICT
         if "quantize" in DEFAULT_CFG_DICT:
@@ -85,7 +87,7 @@ def load_model():
         print(f"[detector] YOLO not available ({e}). detect() will return nothing.")
         return None
 
-    print(f"[detector] device: {'GPU (CUDA, half precision)' if CUDA else 'CPU'}")
+    print(f"[detector] device: {'GPU (CUDA, half precision)' if CUDA else 'Apple GPU (MPS)' if MPS else 'CPU'}")
     print(f"[detector] model classes: {model.names}")
     mapped, unmapped = check_classes(model.names, PPE_MODEL)
     NEG_CLASSES = PPE_MODEL and bool({"no_helmets", "no_vests"} & set(mapped.values()))
@@ -103,6 +105,19 @@ def load_model():
     return model
 
 
+def _track(frame, tracker):
+    return model.track(frame, persist=True, tracker=tracker, imgsz=config.IMGSZ,
+                       conf=min(config.CONF, config.TRACK_CONF), device=DEVICE, verbose=False,
+                       **_precision_args())[0]
+
+
+def _use_cpu(error):
+    global DEVICE, MPS
+    print(f"[detector] Apple GPU (MPS) failed ({error}); using the CPU from now on. "
+          "To skip the GPU next time, set USE_MPS = False in config.py.")
+    DEVICE, MPS = "cpu", False
+
+
 def detect(frame):
     """Contract:
     {'persons': [(track_id, x1, y1, x2, y2)], 'helmets': [(x1, y1, x2, y2, conf)],
@@ -117,9 +132,13 @@ def detect(frame):
     # Weak boxes go to the tracker too: it uses them to keep a worker's ID through frames where
     # the model is unsure. Helmet/vest boxes are filtered by config.CONF below.
     tracker = config.TRACKER if os.path.exists(config.TRACKER) else "bytetrack.yaml"
-    res = model.track(frame, persist=True, tracker=tracker, imgsz=config.IMGSZ,
-                      conf=min(config.CONF, config.TRACK_CONF), device=DEVICE, verbose=False,
-                      **_precision_args())[0]
+    try:
+        res = _track(frame, tracker)
+    except Exception as e:                        # noqa: BLE001
+        if DEVICE != "mps":
+            raise
+        _use_cpu(e)                               # the Apple GPU failed: carry on on the CPU
+        res = _track(frame, tracker)
     b = res.boxes
     if b is None or len(b) == 0:
         return out
