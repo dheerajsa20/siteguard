@@ -1,55 +1,9 @@
-// Charts drawn by hand in SVG (no chart library): score ring, sparklines, hourly stacked bars.
+// Hourly stacked bar chart drawn by hand in SVG (no chart library).
 // Colours: amber = warning (helmet, vest), red = critical (zone, fall); vest and fall are hatched,
 // and every chart has a legend, a tooltip and a table view, so colour is never the only signal.
 import { esc, num, TYPES, TYPE_META } from "./ui.js";
 
 let uid = 0;
-const BAND_COLOUR = { good: "var(--good-graphic)", warn: "var(--warning-graphic)", bad: "var(--critical-graphic)" };
-
-/** Ring gauge 0-100 for the safety score. */
-export function ring(score, band, { size = 104, label = "Safety score" } = {}) {
-  const r = 44, c = 2 * Math.PI * r;
-  const value = Math.max(0, Math.min(100, Number(score) || 0));
-  const off = c * (1 - value / 100);
-  return `<div class="ring" style="width:${size}px;height:${size}px" role="img"
-      aria-label="${esc(label)}: ${value} out of 100">
-    <svg viewBox="0 0 100 100" aria-hidden="true">
-      <circle class="track" cx="50" cy="50" r="${r}" fill="none" stroke-width="9"/>
-      <circle class="bar" cx="50" cy="50" r="${r}" fill="none" stroke-width="9" stroke-linecap="round"
-        stroke="${BAND_COLOUR[band] || BAND_COLOUR.good}" stroke-dasharray="${c.toFixed(2)}" stroke-dashoffset="${off.toFixed(2)}"/>
-    </svg>
-    <div class="ring-value"><strong data-ring-value>${value}</strong><span>of 100</span></div>
-  </div>`;
-}
-
-/** Update an existing ring in place (so it animates). */
-export function updateRing(el, score, band) {
-  const bar = el.querySelector(".bar");
-  if (!bar) return;
-  const c = 2 * Math.PI * 44;
-  bar.style.strokeDashoffset = (c * (1 - Math.max(0, Math.min(100, score)) / 100)).toFixed(2);
-  bar.setAttribute("stroke", BAND_COLOUR[band] || BAND_COLOUR.good);
-  el.setAttribute("aria-label", `Safety score: ${score} out of 100`);
-}
-
-/** Small 24-hour sparkline. values: 24 numbers; upTo: last hour to draw (today = current hour). */
-export function sparkline(values, { colour = "var(--text-muted)", upTo = 23, label = "", min = null, max = null } = {}) {
-  const w = 96, h = 28, pad = 2;
-  const pts = values.slice(0, upTo + 1);
-  if (!pts.length) return "";
-  const lo = min ?? Math.min(0, ...pts);
-  const hi = max ?? Math.max(1, ...pts);
-  const x = (i) => pad + (i / 23) * (w - 2 * pad);
-  const y = (v) => h - pad - ((v - lo) / (hi - lo || 1)) * (h - 2 * pad);
-  const line = pts.map((v, i) => `${i ? "L" : "M"}${x(i).toFixed(1)} ${y(v).toFixed(1)}`).join(" ");
-  const area = `${line} L${x(pts.length - 1).toFixed(1)} ${h - pad} L${x(0).toFixed(1)} ${h - pad} Z`;
-  const last = pts[pts.length - 1];
-  return `<svg class="spark" viewBox="0 0 ${w} ${h}" role="img" aria-label="${esc(label)}">
-    <path class="area" d="${area}" fill="${colour}"/>
-    <path class="line" d="${line}" stroke="${colour}"/>
-    <circle cx="${x(pts.length - 1).toFixed(1)}" cy="${y(last).toFixed(1)}" r="2.5" fill="${colour}"/>
-  </svg>`;
-}
 
 function seriesFill(type, id) {
   const m = TYPE_META[type];
@@ -162,11 +116,3 @@ export function hoursTable(series) {
       <td class="num">${num(TYPES.reduce((s, t) => s + series[t][h], 0))}</td></tr>`).join("")}</tbody></table></div>`;
 }
 
-/** One KPI tile: icon + label, big number with a 24-hour sparkline, change vs yesterday. */
-export function kpiTile({ key, label, iconSvg, value, deltaHtml, spark }) {
-  return `<article class="card kpi" data-kpi="${esc(key)}" aria-label="${esc(label)}">
-    <div class="kpi-head">${iconSvg}${esc(label)}</div>
-    <div class="kpi-main"><div class="kpi-value" data-kpi-value>${value}</div>${spark}</div>
-    <div class="kpi-foot" data-kpi-delta>${deltaHtml}</div>
-  </article>`;
-}

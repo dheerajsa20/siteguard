@@ -1,20 +1,20 @@
-// SiteGuard console: app shell, router, top bar, banners, live alerts and keyboard shortcuts.
+// SiteGuard console: app shell, router, top bar, connection banner and live alerts.
 import { api } from "./api.js";
 import { icon, logoMark } from "./icons.js";
 import { startLive } from "./live.js";
 import { emit, on, set, state, subscribe } from "./store.js";
-import { $, announce, esc, todayISO, toast, TYPE_META, timeOf } from "./ui.js";
+import { $, esc, todayISO, toast, TYPE_META, timeOf } from "./ui.js";
 
 const NAV = [
-  { path: "/", name: "overview", label: "Overview", icon: "overview", key: "o" },
-  { path: "/incidents", name: "incidents", label: "Incidents", icon: "incidents", key: "i" },
-  { path: "/zones", name: "zones", label: "Zones", icon: "zone", key: "z" },
-  { path: "/reports", name: "reports", label: "Reports", icon: "report", key: "r" },
-  { path: "/settings", name: "settings", label: "Settings", icon: "settings", key: "s", bottom: true },
+  { path: "/", name: "overview", label: "Overview", icon: "overview" },
+  { path: "/incidents", name: "incidents", label: "Incidents", icon: "incidents" },
+  { path: "/zones", name: "zones", label: "Zones", icon: "zone" },
+  { path: "/reports", name: "reports", label: "Reports", icon: "report" },
+  { path: "/settings", name: "settings", label: "Settings", icon: "settings", bottom: true },
 ];
 const TITLES = { overview: "Overview", incidents: "Incidents", zones: "Zones", reports: "Reports", settings: "Settings" };
 
-let current = null;          // the mounted view: { unmount, onKey, focusSearch }
+let current = null;          // the mounted view: { unmount, canLeave, onKey }
 let renderToken = 0;
 
 // ------------------------------------------------------------------ router
@@ -78,7 +78,7 @@ const ctx = {
 // ------------------------------------------------------------------ top bar
 function renderNav() {
   const items = NAV.map((n) => `${n.bottom ? '<span class="rail-spacer"></span>' : ""}
-    <a class="rail-link" href="${n.path}" data-link data-name="${n.name}" title="${n.label} (g ${n.key})">
+    <a class="rail-link" href="${n.path}" data-link data-name="${n.name}" title="${n.label}">
       ${icon(n.icon)}<span>${n.label}</span></a>`);
   $("#rail").innerHTML = items.join("");
 }
@@ -111,36 +111,14 @@ async function loadCameras() {
 }
 
 function renderHealth() {
-  const pill = $("#health-pill");
   const h = state.health;
-  let cls = "pill", text = "Connecting…";
-  if (!state.connected) { cls = "pill"; text = "Reconnecting…"; }
-  else if (h && h.detector_running) { cls = "pill pill-good"; text = "Live"; }
-  else if (h) { cls = "pill pill-critical"; text = "Detector stopped"; }
-  pill.className = cls;
-  pill.innerHTML = `<span class="dot" aria-hidden="true"></span>${text}`;
-  pill.title = h && h.model ? `Model: ${h.model.description}` : "";
   if (h && h.site_name) $("#site-name").textContent = h.site_name;
 
-  // banners: server unreachable, or main.py not running
+  // banner only for a lost connection: the live panel says when the detector stopped
   const box = $("#banners");
-  let html = "";
-  if (!state.connected) {
-    html = `<div class="banner banner-info" role="alert">${icon("wifi-off")}<p><strong>Live updates paused.</strong>
-      Cannot reach the SiteGuard console server; retrying every few seconds. Data on screen may be out of date.</p></div>`;
-  } else if (h && !h.detector_running) {
-    const since = h.live_frame_age !== null && h.live_frame_age !== undefined
-      ? `No new video for ${formatAge(h.live_frame_age)}.` : "No video has arrived yet.";
-    html = `<div class="banner banner-critical" role="alert">${icon("camera")}<p><strong>Detector stopped.</strong>
-      ${since} Workers are not being monitored. Start it with <code>run_console.bat</code> or <code>python main.py</code>.</p></div>`;
-  }
+  const html = state.connected ? "" : `<div class="banner banner-info" role="alert">${icon("wifi-off")}<p><strong>Connection lost.</strong>
+      Retrying. Data on screen may be out of date.</p></div>`;
   if (box.dataset.html !== html) { box.innerHTML = html; box.dataset.html = html; }
-}
-
-function formatAge(sec) {
-  if (sec < 90) return `${Math.round(sec)} s`;
-  if (sec < 5400) return `${Math.round(sec / 60)} min`;
-  return `${Math.round(sec / 3600)} h`;
 }
 
 // ------------------------------------------------------------------ alerts
@@ -191,37 +169,12 @@ function onIncident(item) {
   if (critical) emit("alarm", item);
 }
 
-// ------------------------------------------------------------------ keyboard shortcuts
-let pendingG = 0;
-function typing(e) {
-  const t = e.target;
-  return t && (t.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(t.tagName));
-}
-
+// ------------------------------------------------------------------ keys
+// The zone editor uses keys (Enter, Delete, arrows, Ctrl+Z) even when nothing on it has focus.
 function onKeydown(e) {
-  if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || typing(e)) return;
-  if (document.querySelector("dialog[open]") && e.key !== "?") return;
-  const k = e.key;
-  if (pendingG && Date.now() - pendingG < 1200) {
-    pendingG = 0;
-    const target = NAV.find((n) => n.key === k.toLowerCase());
-    if (target) { e.preventDefault(); navigate(target.path); }
-    return;
-  }
-  if (k === "g") { pendingG = Date.now(); return; }
-  if (k === "?") { e.preventDefault(); toggleHelp(); return; }
-  if (k === "/") {
-    e.preventDefault();
-    if (current && current.focusSearch) current.focusSearch();
-    else { navigate("/incidents"); setTimeout(() => current && current.focusSearch && current.focusSearch(), 200); }
-    return;
-  }
+  const t = e.target;
+  if (e.defaultPrevented || (t && (t.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(t.tagName)))) return;
   if (current && current.onKey && current.onKey(e)) e.preventDefault();
-}
-
-function toggleHelp() {
-  const d = $("#shortcuts");
-  if (d.open) d.close(); else d.showModal();
 }
 
 // ------------------------------------------------------------------ start
@@ -230,8 +183,6 @@ function boot() {
   renderNav();
   renderThemeButton();
   renderSoundButton();
-  $("#help-button").innerHTML = icon("keyboard");
-  $("#shortcuts-close").innerHTML = icon("close");
 
   const dateInput = $("#date-input");
   dateInput.value = state.date;
@@ -247,7 +198,6 @@ function boot() {
     if (state.sound) chime(true);                           // also unlocks audio in the browser
     toast({ title: state.sound ? "Alert chime on" : "Alert chime off", tone: "info", timeout: 2000 });
   });
-  $("#help-button").addEventListener("click", toggleHelp);
 
   document.addEventListener("click", (e) => {
     const a = e.target.closest("a[data-link]");

@@ -3,7 +3,7 @@ import { api } from "../api.js";
 import { icon } from "../icons.js";
 import { on, set, state, subscribe } from "../store.js";
 import {
-  $, debounce, emptyState, errorState, esc, num, relTime, skeletonLines, statusChip, timeOf, toast, typeChip,
+  $, debounce, emptyState, errorState, esc, num, relTime, skeletonLines, statusChip, timeOf, typeChip,
   TYPE_META, TYPES, todayISO, addDays,
 } from "../ui.js";
 
@@ -45,7 +45,7 @@ export async function mount(root, ctx) {
       <div class="filter-row">
         <div class="field grow"><label for="inc-search">Search</label>
           <div class="input-icon">${icon("search")}<input id="inc-search" class="input" type="search" maxlength="40"
-            placeholder="Worker number, e.g. 14   ( / )" value="${esc(f.q)}"></div></div>
+            placeholder="Worker number, e.g. 14" value="${esc(f.q)}"></div></div>
         <div class="field filter-extra"><label for="inc-from">From</label><input id="inc-from" class="input" type="date" value="${esc(f.from)}" max="${todayISO()}"></div>
         <div class="field filter-extra"><label for="inc-to">To</label><input id="inc-to" class="input" type="date" value="${esc(f.to)}" max="${todayISO()}"></div>
         <div class="field filter-extra"><span class="field-label" id="preset-l">Quick range</span>
@@ -176,8 +176,6 @@ export async function mount(root, ctx) {
     const pages = Math.max(1, Math.ceil(total / f.size));
     $("#pager", root).innerHTML = `
       <span class="muted">${num(first)}–${num(last)} of ${num(total)}</span>
-      <span class="muted small hide-narrow">Keys: <kbd class="kbd">j</kbd> <kbd class="kbd">k</kbd> move · <kbd class="kbd">Enter</kbd> open ·
-        <kbd class="kbd">a</kbd> acknowledge · <kbd class="kbd">r</kbd> resolve</span>
       <div class="btn-group">
         <button class="btn btn-sm" data-page="-1" ${f.page ? "" : "disabled"}>${icon("chevron-left", "icon icon-sm")}Previous</button>
         <span class="muted small" style="align-self:center">Page ${f.page + 1} of ${num(pages)}</span>
@@ -201,18 +199,6 @@ export async function mount(root, ctx) {
   function openSelected() {
     const r = rows()[selected];
     if (r) ctx.openIncident(Number(r.dataset.id), data.items.map((i) => i.id));
-  }
-
-  async function quickStatus(status) {
-    const it = data && data.items[selected];
-    if (!it || it.status === status || (status === "acknowledged" && it.status === "resolved")) return;
-    try {
-      const { setStatus } = await import("../incident-drawer.js");
-      await setStatus(it.id, status, it.note);
-      toast({ title: `Incident #${it.id} ${status}`, tone: status === "resolved" ? "good" : "info", timeout: 2500 });
-    } catch (e) {
-      toast({ title: "Status not saved", body: e.message, tone: "warning" });
-    }
   }
 
   // ---------------------------------------------------------------- events
@@ -309,17 +295,6 @@ export async function mount(root, ctx) {
   if (f.open) ctx.openIncident(f.open, data ? data.items.map((i) => i.id) : null);
 
   return {
-    focusSearch() { const s = $("#inc-search", root); s.focus(); s.select(); },
-    onKey(e) {
-      if (document.querySelector(".drawer.open")) return false;          // the drawer has its own keys
-      if (!data || !data.items.length) return false;
-      if (e.key === "j") { select(selected + 1); return true; }
-      if (e.key === "k") { select(selected - 1); return true; }
-      if (e.key === "Enter") { openSelected(); return true; }
-      if (e.key === "a") { quickStatus("acknowledged"); return true; }
-      if (e.key === "r") { quickStatus("resolved"); return true; }
-      return false;
-    },
     unmount() { alive = false; offs.forEach((off) => off()); },
   };
 }

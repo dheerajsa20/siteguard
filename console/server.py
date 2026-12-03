@@ -392,11 +392,6 @@ def _page(name):
     return Response(html, media_type="text/html", headers={"Cache-Control": "no-cache"})
 
 
-@app.get("/styleguide")
-async def styleguide():
-    return _page("styleguide.html")
-
-
 @app.get("/{rest:path}")
 async def spa(rest: str):
     """Every other address is a page of the single-page app (its router shows 'not found' itself)."""

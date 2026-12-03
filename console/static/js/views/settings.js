@@ -5,26 +5,26 @@ import { $, errorState, esc, skeletonLines, toast, TYPE_META, TYPES } from "../u
 
 const NUMBERS = [
   { key: "PERSIST_SEC", label: "Missing helmet or vest must last", unit: "seconds", min: 0.5, max: 30, step: 0.5,
-    help: "A worker must be without a helmet or vest for this long before an alarm (if the model loses them for under 0.7 s, the time keeps running). Higher = fewer false alarms; lower = faster alarms." },
+    help: "Higher = fewer false alarms, lower = faster alarms." },
   { key: "INSTANT_CONF", label: "Alarm at once when the model is this sure", unit: "0.50 – 1.00", min: 0.5, max: 1, step: 0.05,
-    help: "When the model sees a bare head or a missing vest with at least this confidence (in two checks in a row), the alarm goes off at once without waiting. 1.00 = never at once. 0.75 is a good start." },
+    help: "Above this confidence the alarm skips the wait above. 1.00 turns this off." },
   { key: "ZONE_PERSIST_SEC", label: "Danger-zone entry must last", unit: "seconds", min: 0, max: 10, step: 0.1,
-    help: "How long a worker's feet must be inside a danger zone before the alarm. Keep it short: entering a zone is critical." },
+    help: "Time a worker's feet must be inside a zone." },
   { key: "COOLDOWN_SEC", label: "Do not repeat an alarm for", unit: "seconds", min: 5, max: 3600, step: 5,
-    help: "After an alarm, the same worker is not alarmed again for the same thing within this time, so sirens do not repeat every second." },
+    help: "The same worker is not alarmed again for the same thing within this time." },
   { key: "ALARM_REPEAT", label: "Play each alarm", unit: "times", min: 1, max: 5, step: 1,
-    help: "How many times the siren and the voice messages are played for one alarm, so workers do not miss it. 3 is a good start." },
+    help: "Siren and voice messages are repeated this many times." },
   { key: "ALARM_GAP_SEC", label: "Quiet time after an alarm sound", unit: "seconds", min: 0, max: 600, step: 5,
-    help: "After the speaker plays an alarm, it stays quiet this long, even if more alerts come in (they are still saved and shown here). 20 s = at most 3 alarm sounds a minute." },
+    help: "Alerts in this time are still saved, but not played." },
   { key: "CONF", label: "Detection confidence", unit: "0.10 – 0.95", min: 0.1, max: 0.95, step: 0.05,
-    help: "How sure the model must be before it counts a person, helmet or vest. Higher = fewer false detections but more missed ones. 0.40 is a good start." },
+    help: "Higher = fewer false detections, but more missed ones." },
 ];
 
 export async function mount(root, ctx) {
   let data = null, values = null, alive = true;
   root.innerHTML = `
     <div class="page-head"><div><h1>Settings</h1>
-      <p>Detection and alert settings for this laptop. They are saved in <code>settings.json</code>; other settings stay in <code>config.py</code>.</p></div></div>
+      <p>Saved in <code>settings.json</code>. Everything else is in <code>config.py</code>.</p></div></div>
     <div id="s-body"><div class="card card-body">${skeletonLines(8)}</div></div>`;
 
   const dirty = () => data && JSON.stringify(values) !== JSON.stringify(data.values);
@@ -52,14 +52,12 @@ export async function mount(root, ctx) {
           <div class="card-body settings-phone">
             <label class="switch"><input type="checkbox" id="f-FALL" ${values.FALL_ENABLED ? "checked" : ""}>
               <span class="track"></span><span>Raise an alarm when a worker falls</span></label>
-            <p class="help">A fall needs the back <strong>and</strong> the legs to go flat within about a second and stay
-              down, so bending over to work does not count. If a camera angle still gives false fall alarms, switch this
-              off; helmet, vest and danger-zone alarms keep working.</p>
+            <p class="help">Switch off if a camera angle gives false fall alarms. The other alarms keep working.</p>
           </div>
         </section>
 
         <section class="card" aria-labelledby="s-voice">
-          <div class="card-head"><h2 id="s-voice">Voice alerts</h2><span class="sub">Played in this order after the siren</span></div>
+          <div class="card-head"><h2 id="s-voice">Voice alerts</h2><span class="sub">Played after the siren, in this order</span></div>
           <div class="card-body">
             <ul class="lang-list" aria-describedby="lang-help">${order.map((code, i) => {
               const l = langs.find((x) => x.code === code);
@@ -75,7 +73,7 @@ export async function mount(root, ctx) {
                   <button type="button" class="btn btn-sm btn-icon" data-move="${code}" data-dir="1" ${on && pos < values.LANGS.length - 1 ? "" : "disabled"} aria-label="Play ${esc(l.name)} later">${icon("arrow-down", "icon icon-sm")}</button>
                 </div></li>`;
             }).join("")}</ul>
-            <p class="help" id="lang-help">Choose 1 to 4 languages. A language without recorded clips plays only the siren; record them as described in <code>audio/README.txt</code>.</p>
+            <p class="help" id="lang-help">A language without clips plays only the siren. See <code>audio/README.txt</code>.</p>
             ${errors.LANGS ? `<p class="error-text">${esc(errors.LANGS)}</p>` : ""}
           </div>
         </section>
@@ -90,8 +88,8 @@ export async function mount(root, ctx) {
                 ${values.TELEGRAM_ENABLED ? "" : "disabled"}><span>${esc(TYPE_META[t].label)}</span></label>`).join("")}
             </fieldset>
             <p class="help">${data.telegram_configured
-              ? `${icon("check", "icon icon-sm")} Telegram is set up in <code>.env</code>. The token is never shown here.`
-              : `Telegram is <strong>not set up</strong>: add <code>TELEGRAM_TOKEN</code> and <code>TELEGRAM_CHAT_ID</code> to the <code>.env</code> file (see README, “Telegram alerts”). Without them nothing is sent, even when this is on.`}</p>
+              ? `${icon("check", "icon icon-sm")} Set up in <code>.env</code>.`
+              : `Not set up: add <code>TELEGRAM_TOKEN</code> and <code>TELEGRAM_CHAT_ID</code> to <code>.env</code>.`}</p>
           </div>
         </section>
       </form>

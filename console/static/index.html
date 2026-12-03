@@ -33,10 +33,8 @@
         <input id="date-input" class="input" type="date">
       </div>
       <div class="topbar-controls">
-        <span id="health-pill" class="pill" role="status" aria-live="polite">Connecting…</span>
         <button id="theme-toggle" class="btn btn-icon" type="button"></button>
         <button id="sound-toggle" class="btn btn-icon" type="button"></button>
-        <button id="help-button" class="btn btn-icon" type="button" aria-label="Keyboard shortcuts (?)" title="Keyboard shortcuts (?)"></button>
       </div>
     </header>
     <nav class="rail" aria-label="Main navigation" id="rail"></nav>
@@ -46,24 +44,6 @@
     </main>
   </div>
 
-  <dialog id="shortcuts" class="dialog" aria-labelledby="shortcuts-title">
-    <div class="card-head"><h2 id="shortcuts-title">Keyboard shortcuts</h2>
-      <form method="dialog"><button class="btn btn-ghost btn-icon" aria-label="Close" id="shortcuts-close">×</button></form></div>
-    <div class="card-body shortcut-list">
-      <span><kbd class="kbd">g</kbd> <kbd class="kbd">o</kbd></span><span>Overview</span>
-      <span><kbd class="kbd">g</kbd> <kbd class="kbd">i</kbd></span><span>Incidents</span>
-      <span><kbd class="kbd">g</kbd> <kbd class="kbd">z</kbd></span><span>Zones editor</span>
-      <span><kbd class="kbd">g</kbd> <kbd class="kbd">r</kbd></span><span>Reports</span>
-      <span><kbd class="kbd">g</kbd> <kbd class="kbd">s</kbd></span><span>Settings</span>
-      <span><kbd class="kbd">/</kbd></span><span>Search incidents</span>
-      <span><kbd class="kbd">j</kbd> <kbd class="kbd">k</kbd></span><span>Next / previous incident</span>
-      <span><kbd class="kbd">Enter</kbd></span><span>Open the selected incident</span>
-      <span><kbd class="kbd">a</kbd></span><span>Acknowledge the selected incident</span>
-      <span><kbd class="kbd">r</kbd></span><span>Resolve the selected incident</span>
-      <span><kbd class="kbd">Esc</kbd></span><span>Close a panel</span>
-      <span><kbd class="kbd">?</kbd></span><span>This help</span>
-    </div>
-  </dialog>
 
   <noscript><p style="padding:24px">The SiteGuard console needs JavaScript. The simple dashboard (streamlit run dashboard.py) works without it.</p></noscript>
   <script type="module" src="/static/js/app.js"></script>
