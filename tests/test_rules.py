@@ -146,3 +146,65 @@ def test_long_gap_restarts_the_timer(monkeypatch):
     half = int(config.PERSIST_SEC * 10) - 2
     gap = int(config.PPE_GAP_SEC * 10) + 3
     assert run([neg(0.65)] * half + [empty] * gap + [neg(0.65)] * half) == []
+
+
+def test_surer_helmet_beats_a_no_helmet_box(monkeypatch):
+    """The model sees both a helmet (0.9) and a bare head (0.7) on the same head: trust the helmet."""
+    monkeypatch.setattr(config, "PPE_RULE", "auto")
+    d = neg(0.7)
+    d["helmets"] = [HELMET_ON_HEAD]                      # 0.9
+    assert rules.current_violations(d)[7]["types"] == set()
+    d["no_helmets"] = [(*BARE_HEAD, 0.95)]               # now the bare head is surer
+    assert rules.current_violations(d)[7]["types"] == {"no_helmet"}
+
+
+def no_helmet_seen(height=300):
+    """Negative-class model, worker big enough, no helmet and no bare head found (head scarf)."""
+    d = det([], [VEST_ON_TORSO], persons=[(7, 100, 100, 200, 100 + height)])
+    d["neg_classes"] = True
+    return d
+
+
+def test_helmet_not_seen_for_seconds_is_a_violation(monkeypatch):
+    monkeypatch.setattr(config, "PPE_RULE", "auto")
+    fired = run([no_helmet_seen()] * 60)
+    assert [v for _, v in fired] == ["no_helmet"]
+    assert config.ABSENCE_WINDOW_SEC * 0.8 - 0.05 <= fired[0][0] <= config.ABSENCE_WINDOW_SEC * 0.8 + 0.3
+
+
+def test_helmet_seen_now_and_then_is_not_a_violation(monkeypatch):
+    """The model finds the helmet only in every third check: still not a violation."""
+    monkeypatch.setattr(config, "PPE_RULE", "auto")
+    tall = (7, 100, 100, 200, 400)
+    with_helmet = det([HELMET_ON_HEAD], [VEST_ON_TORSO], persons=[tall])
+    with_helmet["neg_classes"] = True
+    frames = [with_helmet if i % 3 == 0 else no_helmet_seen() for i in range(80)]
+    assert run(frames) == []
+
+
+def test_small_workers_are_not_judged_by_absence(monkeypatch):
+    monkeypatch.setattr(config, "PPE_RULE", "auto")
+    assert run([no_helmet_seen(height=config.ABSENCE_MIN_HEIGHT - 20)] * 60) == []
+
+
+def test_absence_vote_can_be_switched_off(monkeypatch):
+    monkeypatch.setattr(config, "PPE_RULE", "auto")
+    monkeypatch.setattr(config, "ABSENCE_TYPES", [])
+    assert run([no_helmet_seen()] * 60) == []
+
+
+def test_a_weak_helmet_sign_stops_the_absence_vote(monkeypatch):
+    """The model sees the helmet only weakly (0.3, below CONF): unsure, so never a 'no helmet' alarm."""
+    monkeypatch.setattr(config, "PPE_RULE", "auto")
+    d = no_helmet_seen()
+    d["helmets_any"] = [(130, 100, 170, 140, 0.3)]
+    assert run([d] * 60) == []
+
+
+def test_helmet_wearer_is_not_flagged_when_the_helmet_drops_out(monkeypatch):
+    """Helmet clearly seen for 5 s, then the camera loses it for 4 s (glare, turned head): no alarm."""
+    monkeypatch.setattr(config, "PPE_RULE", "auto")
+    tall = (7, 100, 100, 200, 400)
+    with_helmet = det([HELMET_ON_HEAD], [VEST_ON_TORSO], persons=[tall])
+    with_helmet["neg_classes"] = True
+    assert run([with_helmet] * 50 + [no_helmet_seen()] * 40) == []

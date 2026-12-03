@@ -10,6 +10,11 @@ MODEL_PATH = "models/ppe.pt"        # our trained YOLOv8 model
 FALLBACK_MODEL = "yolov8n.pt"       # stock model (persons only) used until ppe.pt exists
 CONF = 0.4                          # minimum confidence for a helmet / vest detection
 NO_PPE_CONF = 0.6                   # minimum confidence for a "NO-helmet" / "NO-vest" detection
+PPE_CROP_PASS = True                # second look: run the model again on a zoomed-in crop of each worker
+                                    # (far-away heads are too small on the whole frame); False = faster
+CROP_IMGSZ = 320                    # each worker's crop is enlarged to this size
+CROP_NO_PPE_CONF = 0.4              # "NO-helmet" / "NO-vest" in a crop counts from this confidence
+CROP_MAX_PEOPLE = 8                 # at most this many workers get a second look per frame (biggest first)
                                     # (stricter: a wrong one raises a false alarm)
 TRACKER = "siteguard_botsort.yaml"  # BoT-SORT + re-identification: a worker keeps the same ID
                                     # even after being lost for a while. Faster but less steady:
@@ -39,6 +44,14 @@ PERSIST_SEC = 1.0         # a missing helmet / vest must be seen this long befor
 PPE_GAP_SEC = 0.7         # ...but the detector may lose it for this long without restarting that timer
 INSTANT_CONF = 0.75       # a "NO-helmet" / "NO-vest" box at least this sure alerts at once (no waiting)...
 INSTANT_FRAMES = 2        # ...once it is seen in this many checks in a row (one odd frame is not enough)
+ABSENCE_TYPES = ["no_helmet"]   # also flag these when the helmet is simply NOT SEEN (head scarf, cloth cap):
+ABSENCE_WINDOW_SEC = 2.5  # ...over this many seconds (the alarm comes after about 2 s)
+ABSENCE_RATIO = 0.8       # ...in at least this share of the checks
+ABSENCE_MIN_SAMPLES = 5   # ...with at least this many checks
+ABSENCE_MIN_HEIGHT = 120  # ...on workers at least this tall (pixels): too small = cannot judge. [] = off
+ABSENCE_SEEN_CONF = 0.2   # a helmet found with at least this confidence means "not absent" (weak signs count)
+ABSENCE_MEMORY_SEC = 30.0 # a worker whose helmet was clearly seen in ABSENCE_WEARER_RATIO of the checks over
+ABSENCE_WEARER_RATIO = 0.2  # this time is a helmet wearer: only a seen bare head flags them, not a missed helmet
 ZONE_PERSIST_SEC = 0.5    # danger-zone entry must last this long
 COOLDOWN_SEC = 60.0       # do not alert the same worker for the same thing again within this time
 ALERT_SHOW_SEC = 5.0      # keep an alert's label (e.g. FALL) on the video for this long

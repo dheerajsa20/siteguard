@@ -19,6 +19,8 @@ import os
 import config
 
 model = None          # the YOLO model, loaded by load_model()
+crop_model = None     # a second copy for the "second look" at each worker (its own predictor, so the
+                      # tracker of `model` never sees the crops)
 PPE_MODEL = False     # True when our trained PPE model is in use
 NEG_CLASSES = False   # True when the model has "NO-helmet" / "NO-vest" classes (see config.PPE_RULE)
 _load_failed = False  # so we only try (and print the error) once
@@ -107,7 +109,7 @@ def load_model():
 
 def _track(frame, tracker):
     return model.track(frame, persist=True, tracker=tracker, imgsz=config.IMGSZ,
-                       conf=min(config.CONF, config.TRACK_CONF), device=DEVICE, verbose=False,
+                       conf=min(config.CONF, config.TRACK_CONF, config.ABSENCE_SEEN_CONF), device=DEVICE, verbose=False,
                        **_precision_args())[0]
 
 
@@ -125,6 +127,7 @@ def detect(frame):
     load_model()
     out = {"persons": [], "helmets": [], "vests": [], "no_helmets": [], "no_vests": [], "ppe_model": PPE_MODEL,
            "neg_classes": NEG_CLASSES,
+           "helmets_any": [],     # helmets down to config.ABSENCE_SEEN_CONF: any sign of a helmet (not drawn)
            "labels": [],          # every box to draw: (class name, confidence, x1, y1, x2, y2, kind)
            "person_conf": {}}     # track_id -> confidence of the person box
     if model is None:
@@ -156,13 +159,80 @@ def detect(frame):
                 out["person_conf"][int(tid)] = float(p)
             continue
         negative = key in ("no_helmets", "no_vests") or name.lower().startswith("no-")
+        if key == "helmets" and p >= config.ABSENCE_SEEN_CONF:
+            out["helmets_any"].append((*box, float(p)))
         if p < (config.NO_PPE_CONF if negative else config.CONF):
             continue
         if key:
             out[key].append((*box, float(p)))
         if key or config.SHOW_ALL_CLASSES:        # e.g. Mask, Safety-Cone, Machinery: drawn only
             out["labels"].append((name, float(p), *box, "bad" if negative else "good"))
+    if PPE_MODEL and config.PPE_CROP_PASS and out["persons"]:
+        try:
+            second_look(frame, out)
+        except Exception as e:                    # noqa: BLE001  never lose the frame over it
+            print(f"[detector] second look failed: {e}")
     return out
+
+
+def _iou(a, b):
+    ix = max(0, min(a[2], b[2]) - max(a[0], b[0]))
+    iy = max(0, min(a[3], b[3]) - max(a[1], b[1]))
+    inter = ix * iy
+    union = (a[2] - a[0]) * (a[3] - a[1]) + (b[2] - b[0]) * (b[3] - b[1]) - inter
+    return inter / union if union > 0 else 0.0
+
+
+def crop_box(person, width, height):
+    """The part of the frame to look at again for one worker: the person box with a margin."""
+    x1, y1, x2, y2 = person
+    w, h = x2 - x1, y2 - y1
+    return (int(max(0, x1 - 0.15 * w)), int(max(0, y1 - 0.10 * h)),
+            int(min(width, x2 + 0.15 * w)), int(min(height, y2 + 0.05 * h)))
+
+
+def second_look(frame, out):
+    """Zoom in on each worker: run the model again on a crop around every person, enlarged to
+    config.CROP_IMGSZ. On a wide frame a far-away worker's head is only a few pixels after the
+    frame is shrunk to IMGSZ, too small to tell a helmet from a bare head; in the crop it is big.
+    Helmet / vest boxes found this way are added to `out` (in frame coordinates)."""
+    global crop_model
+    if crop_model is None:
+        from ultralytics import YOLO
+        crop_model = YOLO(config.MODEL_PATH)
+    height, width = frame.shape[:2]
+    people = sorted(out["persons"], key=lambda p: p[4] - p[2], reverse=True)[:config.CROP_MAX_PEOPLE]
+    boxes = [crop_box(p[1:], width, height) for p in people if p[4] - p[2] >= config.MIN_PERSON_HEIGHT]
+    boxes = [b for b in boxes if b[2] - b[0] >= 8 and b[3] - b[1] >= 8]
+    if not boxes:
+        return
+    crops = [frame[y1:y2, x1:x2] for x1, y1, x2, y2 in boxes]
+    results = crop_model.predict(crops, imgsz=config.CROP_IMGSZ,
+                                 conf=min(config.CONF, config.CROP_NO_PPE_CONF, config.ABSENCE_SEEN_CONF),
+                                 device=DEVICE, verbose=False, **_precision_args())
+    for r, (ox, oy, _, _) in zip(results, boxes):
+        b = r.boxes
+        if b is None or len(b) == 0:
+            continue
+        for (x1, y1, x2, y2), c, p in zip(b.xyxy.cpu().numpy(), b.cls.cpu().numpy(), b.conf.cpu().numpy()):
+            name = str(crop_model.names[int(c)])
+            key = _key(name)
+            if key not in ("helmets", "vests", "no_helmets", "no_vests"):
+                continue
+            negative = key in ("no_helmets", "no_vests")
+            box = (int(x1 + ox), int(y1 + oy), int(x2 + ox), int(y2 + oy))
+            if key == "helmets" and p >= config.ABSENCE_SEEN_CONF:
+                out["helmets_any"].append((*box, float(p)))
+            if p < (config.CROP_NO_PPE_CONF if negative else config.CONF):
+                continue
+            same = [i for i, o in enumerate(out[key]) if _iou(o[:4], box) > 0.5]
+            if same:                              # already found on the whole frame: keep the surer one
+                i = same[0]
+                if p > out[key][i][4]:
+                    out[key][i] = (*out[key][i][:4], float(p))
+                continue
+            out[key].append((*box, float(p)))
+            out["labels"].append((name, float(p), *box, "bad" if negative else "good"))
 
 
 def draw_detections(frame, d):

@@ -17,7 +17,7 @@ import evaluate        # noqa: E402
 import extract_frames  # noqa: E402
 
 CONTRACT_KEYS = {"persons", "helmets", "vests", "no_helmets", "no_vests", "ppe_model",
-                 "neg_classes", "labels", "person_conf"}
+                 "neg_classes", "labels", "person_conf", "helmets_any"}
 
 
 def test_class_mapping_for_ppe_model():

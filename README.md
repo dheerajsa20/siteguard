@@ -222,6 +222,17 @@ is used. Models trained on Roboflow's construction-site-safety style datasets (c
 `NO-Construction-Hat`, `Safety-Vest`, `NO-Safety-Vest`, `Person`) work without changes: put the `.pt` file at
 `models\ppe.pt`. Only use weights and videos you have the right to use.
 
+**Far-away workers and head scarves:**
+- *Second look* (`PPE_CROP_PASS`): every worker is cut out of the frame, enlarged to `CROP_IMGSZ` (320) and checked
+  again. On a wide frame a distant head is only a few pixels after shrinking to `IMGSZ`; in the crop it is big enough.
+  A bare head in a crop counts from `CROP_NO_PPE_CONF` (0.4). Costs about one extra detection per frame.
+- *Helmet not seen* (`ABSENCE_TYPES`): a head scarf or cloth cap is neither a helmet nor a bare head to the model, so
+  it never reported those workers. Now a worker at least `ABSENCE_MIN_HEIGHT` (120 px) tall with **no sign of a helmet**
+  (not even a weak one, `ABSENCE_SEEN_CONF` 0.2) in 80% of the checks over 2.5 s is flagged too. A worker whose helmet
+  was clearly seen in 20% of the last 30 s is a helmet wearer and is never flagged just because the camera lost the
+  helmet for a moment. `ABSENCE_TYPES = []` switches this off.
+- If the model sees both a helmet and a bare head on the same worker, the surer of the two wins.
+
 **How fast the alarm comes:** when the model sees a bare head or a missing vest with at least `INSTANT_CONF` (0.75)
 confidence in two checks in a row, the alarm goes off **at once**. Less sure detections (and the "absence" rule)
 must last `PERSIST_SEC` (1 s); if the detector loses them for less than `PPE_GAP_SEC` (0.7 s), the time keeps
