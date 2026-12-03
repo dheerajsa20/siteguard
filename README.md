@@ -78,7 +78,7 @@ slow detection down. The supervisor's actions (incident status, zones, settings)
 | **Reports** | Daily summary for a date (score, counts, statuses, timeline, top risks, snapshots); Print / save as PDF, Download CSV. | `docs/screenshots/reports-*.png` |
 | **Settings** | Seconds before alarms, cooldown, confidence, voice languages and their order, Telegram on/off (the token stays in `.env` and is never shown). Saved in `settings.json`; they apply the next time `main.py` starts. | `docs/screenshots/settings-*.png` |
 
-Top bar: camera, date, health pill (**Live** / **Detector stopped** / **Reconnecting**), light/dark theme
+Top bar: camera, date, light/dark theme
 (remembered), alert chime on/off. If the console server cannot be reached, a banner says so.
 
 Notes

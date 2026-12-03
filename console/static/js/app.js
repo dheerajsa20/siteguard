@@ -111,18 +111,10 @@ async function loadCameras() {
 }
 
 function renderHealth() {
-  const pill = $("#health-pill");
   const h = state.health;
-  let cls = "pill", text = "Connecting…";
-  if (!state.connected) { cls = "pill"; text = "Reconnecting…"; }
-  else if (h && h.detector_running) { cls = "pill pill-good"; text = "Live"; }
-  else if (h) { cls = "pill pill-critical"; text = "Detector stopped"; }
-  pill.className = cls;
-  pill.innerHTML = `<span class="dot" aria-hidden="true"></span>${text}`;
-  pill.title = h && h.model ? `Model: ${h.model.description}` : "";
   if (h && h.site_name) $("#site-name").textContent = h.site_name;
 
-  // banner only for a lost connection: the pill and the live panel already say "Detector stopped"
+  // banner only for a lost connection: the live panel says when the detector stopped
   const box = $("#banners");
   const html = state.connected ? "" : `<div class="banner banner-info" role="alert">${icon("wifi-off")}<p><strong>Connection lost.</strong>
       Retrying. Data on screen may be out of date.</p></div>`;

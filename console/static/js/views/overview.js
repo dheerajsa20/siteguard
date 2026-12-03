@@ -206,7 +206,7 @@ export async function mount(root, ctx) {
       if (frameUrl) URL.revokeObjectURL(frameUrl);
       frameUrl = url;
       if (!hadFrame) { hadFrame = true; img.hidden = false; renderLiveState(); }
-    } catch { /* server busy or gone: the health pill explains it; try again next time */ }
+    } catch { /* server busy or gone: the connection banner explains it; try again next time */ }
   }
   async function frameLoop() {
     frameTimer = null;
