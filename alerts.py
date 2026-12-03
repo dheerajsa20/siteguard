@@ -5,10 +5,11 @@ violation. It must never slow down the video loop, so it only copies the
 frame and puts work into queues. Three background threads do the work:
 
   1. record worker:   saves a snapshot JPG and a database row (every alert)
-  2. sound worker:    plays siren.wav, then the voice clip in each language,
-                      config.ALARM_REPEAT times (if an alert is already playing,
-                      or one ended less than config.ALARM_GAP_SEC ago, the new
-                      one is not sounded)
+  2. sound worker:    plays siren.wav, then the voice clips in each language,
+                      config.ALARM_REPEAT times. Violations that happen together
+                      (no helmet AND no vest) make ONE alarm naming all of them;
+                      one found while an alarm plays joins its next round. In the
+                      config.ALARM_GAP_SEC after an alarm, nothing new is sounded.
   3. Telegram worker: sends the snapshot to a phone for config.TELEGRAM_TYPES
                       (failed sends are retried every 60 s, at most 20 kept)
 
@@ -38,7 +39,9 @@ KINDS = {"no_helmet": "helmet", "no_vest": "vest", "zone": "zone", "fall": "fall
 PROJECT_DIR = os.path.dirname(os.path.abspath(__file__))
 
 _record_q = queue.Queue()             # (violation, frame, camera, time)
-_sound_q = queue.Queue(maxsize=1)     # kind of alert to play; at most one waiting
+_sound_lock = threading.Lock()
+_sound_wake = threading.Event()       # set when there is something to play
+_sound_kinds = []                     # kinds for the alarm that is waiting or playing, e.g. ["helmet", "vest"]
 _telegram_q = queue.Queue()           # (snapshot path, caption)
 _retry = deque(maxlen=config.TELEGRAM_RETRY_MAX)   # failed Telegram sends
 
@@ -60,11 +63,8 @@ def alert(violation, frame, camera="cam1"):
     try:
         _start_workers()
         _record_q.put((violation, frame.copy(), camera, datetime.now()))
-        if config.SOUND_ENABLED and not _playing and time.time() >= _quiet_until:
-            try:
-                _sound_q.put_nowait(KINDS.get(violation["type"], violation["type"]))
-            except queue.Full:
-                pass                              # an alert is already waiting: skip this one
+        if config.SOUND_ENABLED:
+            _queue_sound(KINDS.get(violation["type"], violation["type"]))
     except Exception as e:  # noqa: BLE001
         print(f"[alerts] error: {e}")
 
@@ -183,11 +183,33 @@ def _play(name):
         time.sleep(0.05)
 
 
+KIND_ORDER = ["fall", "zone", "helmet", "vest"]   # most urgent first when one alarm names several
+
+
+def _queue_sound(kind):
+    """Add a kind to the alarm that is waiting or playing, so violations that happen together give
+    ONE alarm naming all of them (no helmet AND no vest), not two alarms one after the other.
+    In the quiet time after an alarm nothing new is sounded (it is still recorded and shown)."""
+    with _sound_lock:
+        if not (_playing or _sound_kinds) and time.time() < _quiet_until:
+            return
+        if kind not in _sound_kinds:
+            _sound_kinds.append(kind)
+            _sound_kinds.sort(key=lambda k: KIND_ORDER.index(k) if k in KIND_ORDER else len(KIND_ORDER))
+    _sound_wake.set()
+
+
+def _kinds_now():
+    with _sound_lock:
+        return list(_sound_kinds)
+
+
 def _sound_worker():
     global _playing, _quiet_until
     while True:
-        kind = _sound_q.get()
+        _sound_wake.wait()
         _playing = True
+        time.sleep(config.ALARM_GATHER_SEC)       # violations found together arrive within moments
         pygame = None
         try:
             pygame = _open_sound()
@@ -195,21 +217,26 @@ def _sound_worker():
                 for n in range(max(1, int(config.ALARM_REPEAT))):   # siren + every language, N times,
                     if n:                                           # so workers do not miss it
                         time.sleep(config.ALARM_REPEAT_PAUSE)
+                    kinds = _kinds_now()          # a violation found meanwhile joins the next round
                     _play("siren")
                     for lang in config.LANGS:
-                        _play(f"{kind}_{lang}")
+                        for kind in kinds:
+                            _play(f"{kind}_{lang}")
         except Exception as e:  # noqa: BLE001
             print(f"[alerts] sound error: {e}")
         finally:
             if pygame:
                 _close_sound(pygame)
-            _quiet_until = time.time() + config.ALARM_GAP_SEC
-            _playing = False
+            with _sound_lock:
+                _sound_kinds.clear()
+                _sound_wake.clear()
+                _quiet_until = time.time() + config.ALARM_GAP_SEC
+                _playing = False
 
 
 def sound_busy():
     """True while an alert sound is playing or waiting to play."""
-    return _playing or not _sound_q.empty()
+    return _playing or bool(_sound_kinds)
 
 
 # ------------------------------------------------------------------ Telegram

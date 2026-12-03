@@ -401,8 +401,8 @@ def run(a):
                         counts[v["type"]] += 1
                         alerts.alert(v, frame, a.camera)
                         flash.setdefault(v["track_id"], {})[v["type"]] = time.time() + config.ALERT_SHOW_SEC
-                    current = rules.current_violations(det, None, zones)
-                    active = {tid: info["types"] for tid, info in current.items()}
+                    active = rules.active_types()          # what the alarms are based on, so the
+                                                           # labels match them
                 except Exception as e:  # noqa: BLE001  keep running whatever a module does
                     print(f"[main] error: {e}")
                 n_processed += 1
