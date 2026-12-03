@@ -288,6 +288,12 @@ shown. The browser chime rings at most once every 15 s.
 **MediaPipe on Python 3.13**: see *Fall detection: switching to a Python 3.11 venv* above. Without MediaPipe,
 everything else works and falls are detected from the box shape only.
 
+**False fall alarms**: a fall now needs the back **and** the legs to go flat within about a second and stay down for
+1.5 s (`FALL_HOLD_SEC`), so a worker bending over to shovel or tie rebar no longer counts. Without MediaPipe, the box
+must turn wide **and** shrink to 60% of its standing height (`FALL_HEIGHT_RATIO`). Run `python config.py`: if MediaPipe
+is not working, only the box shape is used and false alarms are more likely (fix: README, *Fall detection*). If a camera
+angle still misfires, switch fall alarms off on the **Settings** screen (Fall detection); everything else keeps working.
+
 **Slow (low FPS)**
 - Measure first: `python scripts\bench.py --source videos\demo.mp4`.
 - In `config.py`: `FRAME_SKIP = 3` (detect on every 3rd frame), `IMGSZ = 416` or `320` (faster, but small/far

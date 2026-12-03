@@ -69,12 +69,18 @@ TELEGRAM_RETRY_SEC = 60   # retry failed Telegram sends this often
 TELEGRAM_RETRY_MAX = 20   # keep at most this many failed sends (oldest dropped)
 
 # --- Fall detection (Shantanu) -------------------------------------------
+FALL_ENABLED = True       # False = no fall alarms at all (e.g. a camera angle where it misfires)
+FALL_NEED_LEGS = True     # pose: a fall also needs the LEGS to be horizontal (hip -> knee). A worker
+                          # bending over (shovelling, tying rebar) has a horizontal back but upright
+                          # legs, and is not a fall. Hidden legs = no decision from the pose.
 FALL_ANGLE_UPRIGHT = 30   # body angle from vertical (degrees) below this = upright
 FALL_ANGLE_FALLEN = 60    # above this = lying
 FALL_ASPECT_UPRIGHT = 0.8 # backup signal: box width/height below this = upright
-FALL_ASPECT_FALLEN = 1.2  # above this = lying
+FALL_ASPECT_FALLEN = 1.5  # above this = lying
+FALL_HEIGHT_RATIO = 0.6   # backup signal: the box must also shrink to 60% of its upright height
+                          # (a box that just jumps wide, e.g. partly hidden behind rebar, is no fall)
 FALL_DROP_SEC = 1.0       # upright -> lying must happen within this time (a fall is fast)
-FALL_HOLD_SEC = 1.0       # ...and the worker must stay down at least this long
+FALL_HOLD_SEC = 1.5       # ...and the worker must stay down at least this long
 FALL_WINDOW_SEC = 3.0     # history kept per worker
 FALL_FORGET_SEC = 10.0    # forget a worker not seen for this long
 FALL_MIN_CROP_H = 40      # run pose only on crops at least this tall (pixels)
@@ -122,6 +128,7 @@ EDITABLE = {
     "CONF": (float, 0.1, 0.95),
     "LANGS": (list, 1, len(LANG_NAMES)),      # 1 to 4 language codes, in playing order
     "TELEGRAM_ENABLED": (bool, None, None),
+    "FALL_ENABLED": (bool, None, None),
     "TELEGRAM_TYPES": ("types", 0, len(VIOLATION_TYPES)),   # which violations go to the phone
 }
 DEFAULTS = {name: globals()[name] for name in EDITABLE}   # the values written above

@@ -115,3 +115,47 @@ def test_is_fallen_with_crops_uses_aspect_ratio(monkeypatch):
     assert not any(results[:30])                                 # needs 1 s lying first
     assert results[-1] is True
     assert fall.is_fallen(4, np.zeros((0, 0, 3), np.uint8)) is False   # empty crop is safe
+
+
+# ---------------------------------------------------------------- false alarms seen on site
+def body(shoulder_mid, hip_mid, knee_mid, half_width=20):
+    pts = landmarks(shoulder_mid, hip_mid, half_width)
+    kx, ky = knee_mid
+    pts[25], pts[26] = (kx - half_width, ky), (kx + half_width, ky)
+    return pts
+
+
+def test_bending_over_is_not_lying():
+    """Shovelling / tying rebar: back horizontal, thighs upright."""
+    bent = body((40, 100), (140, 100), (140, 200))          # back 90 degrees, legs 0 degrees
+    assert fall.body_angle(bent) == pytest.approx(90)
+    assert fall.lying_angle(bent) == pytest.approx(0)
+    lying = body((40, 100), (140, 100), (240, 110))         # back and legs horizontal
+    assert fall.lying_angle(lying) > config.FALL_ANGLE_FALLEN
+    assert fall.lying_angle(lying, legs_visible=False) is None   # legs hidden: no decision
+
+
+def test_box_that_jumps_wide_without_getting_shorter_is_no_fall():
+    """Worker partly hidden or tracker glitch: the box gets wide, but not shorter."""
+    tr = fall.FallTracker()
+    hits = [tr.update(7, i * DT, None, 0.4 if i < 20 else 2.0, 300) for i in range(50)]
+    assert not any(hits)
+    tr = fall.FallTracker()                                   # a real fall: wide AND much shorter
+    hits = [tr.update(8, i * DT, None, 0.4 if i < 20 else 2.0, 300 if i < 20 else 110) for i in range(50)]
+    assert any(hits)
+
+
+def test_box_shape_is_ignored_while_the_pose_sees_an_upright_worker():
+    tr = fall.FallTracker()
+    hits = [tr.update(7, i * DT, 10, 0.4 if i < 20 else 2.0, 300 if i < 20 else 110) for i in range(50)]
+    assert not any(hits)
+
+
+def test_fall_alarms_can_be_switched_off(monkeypatch):
+    import rules
+    rules.reset()
+    monkeypatch.setattr(config, "FALL_ENABLED", False)
+    monkeypatch.setattr(fall, "is_fallen", lambda *a, **k: True)        # would always say "fallen"
+    frame = np.zeros((400, 400, 3), np.uint8)
+    cur = rules.current_violations({"persons": [(1, 10, 10, 200, 100)]}, frame, None, now=1.0)
+    assert "fall" not in cur[1]["types"]

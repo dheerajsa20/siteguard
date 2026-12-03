@@ -43,6 +43,17 @@ export async function mount(root, ctx) {
             </div>`).join("")}</div>
         </section>
 
+        <section class="card" aria-labelledby="s-fall">
+          <div class="card-head"><h2 id="s-fall">Fall detection</h2></div>
+          <div class="card-body settings-phone">
+            <label class="switch"><input type="checkbox" id="f-FALL" ${values.FALL_ENABLED ? "checked" : ""}>
+              <span class="track"></span><span>Raise an alarm when a worker falls</span></label>
+            <p class="help">A fall needs the back <strong>and</strong> the legs to go flat within about a second and stay
+              down, so bending over to work does not count. If a camera angle still gives false fall alarms, switch this
+              off; helmet, vest and danger-zone alarms keep working.</p>
+          </div>
+        </section>
+
         <section class="card" aria-labelledby="s-voice">
           <div class="card-head"><h2 id="s-voice">Voice alerts</h2><span class="sub">Played in this order after the siren</span></div>
           <div class="card-body">
@@ -126,6 +137,7 @@ export async function mount(root, ctx) {
       root.querySelector(`[data-lang="${code}"]`)?.focus();
       updateSaveButton();
     }
+    if (t.id === "f-FALL") { values.FALL_ENABLED = t.checked; updateSaveButton(); }
     if (t.id === "f-TELEGRAM") {
       values.TELEGRAM_ENABLED = t.checked;
       for (const c of root.querySelectorAll("[data-tgtype]")) c.disabled = !t.checked;

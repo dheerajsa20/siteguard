@@ -3,11 +3,16 @@
 is_fallen(track_id, person_crop) -> bool   (the shared contract)
 
 How it works
-  1. MediaPipe Pose finds the shoulders and hips in the worker's crop.
-     body_angle() turns them into one number: the angle of the body
-     (shoulder-midpoint -> hip-midpoint) from vertical. 0 = standing, 90 = lying.
+  1. MediaPipe Pose finds the shoulders, hips and knees in the worker's crop.
+     body_angle() gives the angle of the back (shoulder-midpoint -> hip-midpoint)
+     from vertical, 0 = standing, 90 = lying; leg_angle() the same for the thighs
+     (hip-midpoint -> knee-midpoint). The worker counts as lying only when BOTH are
+     tilted (lying_angle() = the smaller one): a worker bending over to shovel or
+     tie rebar has a horizontal back but upright legs, and is not a fall.
   2. Backup signal: the crop's width / height (a standing person is tall and
-     thin, a lying person is wide).
+     thin, a lying person is wide), and the box must also get much shorter than
+     when the worker stood (FALL_HEIGHT_RATIO), so a box that only jumps wide
+     (worker partly hidden) is no fall. It is ignored while the pose says upright.
   3. FallTracker keeps the last 3 seconds of (time, angle, aspect) per worker.
      FALLEN = the angle went from under 30 to over 60 degrees within about 1 s
      and stayed over 60 for at least 1 more second (or the same for the
@@ -32,6 +37,7 @@ import config
 
 # MediaPipe landmark numbers
 L_SHOULDER, R_SHOULDER, L_HIP, R_HIP = 11, 12, 23, 24
+L_KNEE, R_KNEE = 25, 26
 MIN_VISIBILITY = 0.5
 
 
@@ -51,6 +57,30 @@ def body_angle(landmarks):
     return math.degrees(math.atan2(abs(dx), abs(dy)))
 
 
+def leg_angle(landmarks):
+    """Angle of the hip-midpoint -> knee-midpoint line (the thighs) from vertical, in degrees."""
+    def xy(p):
+        return (p.x, p.y) if hasattr(p, "x") else (p[0], p[1])
+    lh, rh, lk, rk = (xy(landmarks[i]) for i in (L_HIP, R_HIP, L_KNEE, R_KNEE))
+    dx = (lk[0] + rk[0]) / 2 - (lh[0] + rh[0]) / 2
+    dy = (lk[1] + rk[1]) / 2 - (lh[1] + rh[1]) / 2
+    if dx == 0 and dy == 0:
+        return None
+    return math.degrees(math.atan2(abs(dx), abs(dy)))
+
+
+def lying_angle(landmarks, legs_visible=True):
+    """How much the whole body lies down: the smaller of the back and thigh angles.
+    Without visible legs (and FALL_NEED_LEGS) there is no decision: None."""
+    back = body_angle(landmarks)
+    if back is None or not config.FALL_NEED_LEGS:
+        return back
+    if not legs_visible:
+        return None
+    legs = leg_angle(landmarks)
+    return None if legs is None else min(back, legs)
+
+
 class FallTracker:
     """Remembers recent (time, angle, aspect) samples per worker and decides 'fallen'."""
 
@@ -58,18 +88,29 @@ class FallTracker:
         self.history = {}      # track_id -> deque of (t, angle or None, aspect or None)
         self.last_seen = {}    # track_id -> time
 
-    def update(self, track_id, t, angle, aspect):
-        """Add one sample and return True if this worker has fallen."""
+    def update(self, track_id, t, angle, aspect, height=None):
+        """Add one sample and return True if this worker has fallen.
+        height: the box height in pixels (for the 'box got much shorter' check), or None."""
         h = self.history.setdefault(track_id, deque())
-        h.append((t, angle, aspect))
+        h.append((t, angle, aspect, height))
         while h and t - h[0][0] > config.FALL_WINDOW_SEC:
             h.popleft()
         self.last_seen[track_id] = t
         self.forget_old(t)
         angles = [(s[0], s[1]) for s in h if s[1] is not None]
+        if self.sudden_and_held(angles, t, config.FALL_ANGLE_UPRIGHT, config.FALL_ANGLE_FALLEN):
+            return True
+        # backup signal: the box shape, unless the pose saw this worker upright just now
+        recent = [a for (ts, a) in angles if t - ts <= 0.5]
+        if recent and recent[-1] <= config.FALL_ANGLE_FALLEN:
+            return False
         aspects = [(s[0], s[2]) for s in h if s[2] is not None]
-        return (self.sudden_and_held(angles, t, config.FALL_ANGLE_UPRIGHT, config.FALL_ANGLE_FALLEN) or
-                self.sudden_and_held(aspects, t, config.FALL_ASPECT_UPRIGHT, config.FALL_ASPECT_FALLEN))
+        if not self.sudden_and_held(aspects, t, config.FALL_ASPECT_UPRIGHT, config.FALL_ASPECT_FALLEN):
+            return False
+        if height is None:
+            return True
+        upright = [s[3] for s in h if s[3] and s[2] is not None and s[2] < config.FALL_ASPECT_UPRIGHT]
+        return bool(upright) and height <= config.FALL_HEIGHT_RATIO * max(upright)
 
     @staticmethod
     def sudden_and_held(samples, now, low, high):
@@ -166,8 +207,9 @@ def pose_angle(person_crop):
         return None
     if any(getattr(points[i], "visibility", 1.0) < MIN_VISIBILITY for i in (L_SHOULDER, R_SHOULDER, L_HIP, R_HIP)):
         return None                                       # shoulders/hips hidden: do not guess
+    legs = all(getattr(points[i], "visibility", 1.0) >= MIN_VISIBILITY for i in (L_KNEE, R_KNEE))
     pixels = [(p.x * w, p.y * h) for p in points]         # MediaPipe gives 0-1; angles need pixels
-    return body_angle(pixels)
+    return lying_angle(pixels, legs)
 
 
 # ------------------------------------------------------------------ the contract
@@ -183,7 +225,7 @@ def is_fallen(track_id, person_crop, now=None):
     except Exception as e:  # noqa: BLE001  never let MediaPipe stop the video loop
         print(f"[fall] pose error: {e}")
         angle = None
-    return _tracker.update(track_id, now, angle, w / h)
+    return _tracker.update(track_id, now, angle, w / h, h)
 
 
 def reset():
