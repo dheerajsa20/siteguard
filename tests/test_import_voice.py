@@ -39,3 +39,17 @@ def test_quiet_phone_recording_is_trimmed_and_converted(tmp_path):
 
 def test_missing_folder(tmp_path):
     assert iv.main([str(tmp_path / "nope")]) == 1
+
+
+@pytest.mark.skipif(not FFMPEG, reason="no ffmpeg (pip install imageio-ffmpeg)")
+def test_mp4_from_phone_video_and_silent_video(tmp_path, capsys):
+    src_dir, out = tmp_path / "phone", tmp_path / "audio"
+    src_dir.mkdir()
+    subprocess.run([FFMPEG, "-loglevel", "error", "-y", "-f", "lavfi", "-i", "testsrc=s=320x240:r=15:d=2",
+                    "-f", "lavfi", "-i", "sine=f=440:d=2", "-c:v", "libx264", "-c:a", "aac", "-shortest",
+                    str(src_dir / "vest_hi.mp4")], check=True)
+    subprocess.run([FFMPEG, "-loglevel", "error", "-y", "-f", "lavfi", "-i", "testsrc=s=320x240:r=15:d=2",
+                    "-c:v", "libx264", str(src_dir / "zone_kn.mp4")], check=True)
+    assert iv.main([str(src_dir), "--out", str(out)]) == 0
+    assert sorted(os.listdir(out)) == ["vest_hi.wav"]
+    assert "zone_kn.mp4: FAILED - this file has no sound in it" in capsys.readouterr().out

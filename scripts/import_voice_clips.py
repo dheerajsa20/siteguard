@@ -4,7 +4,8 @@
 2. Rename each one to the clip it is, keeping its own extension, e.g.
      helmet_kn.m4a  vest_kn.m4a  zone_kn.m4a  fall_kn.m4a
      helmet_hi.m4a  vest_hi.m4a  zone_hi.m4a  fall_hi.m4a
-   (any format the phone makes works: .m4a .mp3 .aac .ogg .opus .amr .3gp .wav ...)
+   (any format the phone makes works: .mp4 .m4a .mp3 .aac .ogg .opus .amr .3gp .wav ...;
+    a video .mp4 works too: only its sound is used)
 3. Run:  python scripts\\import_voice_clips.py C:\\path\\to\\that\\folder
 
 Each file is converted to audio/<name>.wav: mono, 16-bit, 22050 Hz, silence at the
@@ -54,8 +55,10 @@ def match(filename):
 
 def peak_db(ffmpeg, src):
     """Loudest point of a recording in dB (0 = maximum), so quiet recordings can be raised."""
-    r = subprocess.run([ffmpeg, "-hide_banner", "-i", src, "-af", "volumedetect", "-f", "null", "-"],
+    r = subprocess.run([ffmpeg, "-hide_banner", "-i", src, "-vn", "-af", "volumedetect", "-f", "null", "-"],
                        capture_output=True, text=True)
+    if "Audio:" not in r.stderr and "Invalid data" not in r.stderr:
+        raise RuntimeError("this file has no sound in it")
     for line in r.stderr.splitlines():
         if "max_volume:" in line:
             return float(line.split("max_volume:")[1].split()[0])
@@ -68,7 +71,7 @@ def convert(ffmpeg, src, dst):
     if peak < -60:
         raise RuntimeError("the recording is silent")
     tmp = dst + ".tmp.wav"
-    r = subprocess.run([ffmpeg, "-y", "-hide_banner", "-loglevel", "error", "-i", src,
+    r = subprocess.run([ffmpeg, "-y", "-hide_banner", "-loglevel", "error", "-i", src, "-vn",
                         "-af", FILTER.format(gain=min(40.0, -1.0 - peak)), "-ac", "1", "-ar", "22050", "-sample_fmt", "s16", tmp],
                        capture_output=True, text=True)
     if r.returncode != 0 or not os.path.exists(tmp):
