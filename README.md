@@ -6,7 +6,7 @@ AI safety monitoring for construction sites. SiteGuard watches CCTV or webcam vi
 - raises an alarm when a worker's **feet enter a danger zone** drawn by the supervisor
 - detects **falls** (MediaPipe Pose body angle, with a box-shape backup signal)
 - plays **voice alerts** in the worker's language (Kannada and Hindi now, Tamil and Odia later)
-- saves every violation to **SQLite with a snapshot**, and sends a **Telegram photo** for falls and zone entries
+- saves every violation to **SQLite with a snapshot**, and sends a **Telegram photo** to the supervisor's phone (missing helmet or vest, danger zone, fall)
 - shows everything in a **web console** for the supervisor (live video, incident feed, daily safety score,
   incident workflow, zone editor, reports); a simple **Streamlit dashboard** remains as a fallback
 
@@ -226,9 +226,9 @@ their sound is skipped, so alarms never pile up. `SOUND_ENABLED = False` in `con
    TELEGRAM_TOKEN=123456789:ABCdef...
    TELEGRAM_CHAT_ID=987654321
    ```
-4. Test: `python alerts.py` (the zone and fall test alerts are sent to the phone).
+4. Test: `python alerts.py` (one test alert of each type is sent to the phone).
 
-Only the types in `TELEGRAM_TYPES` (zone, fall) are sent. Without `.env` or internet, SiteGuard prints one message
+The types in `TELEGRAM_TYPES` are sent: all four by default (missing helmet, missing vest, danger zone, fall), each worker at most once per `COOLDOWN_SEC` for the same thing. Choose them on the **Settings** screen (Phone alerts). Without `.env` or internet, SiteGuard prints one message
 and continues; failed photos are kept (at most 20) and retried every 60 seconds.
 
 ## Who owns what
@@ -287,6 +287,12 @@ shown. The browser chime rings at most once every 15 s.
 
 **MediaPipe on Python 3.13**: see *Fall detection: switching to a Python 3.11 venv* above. Without MediaPipe,
 everything else works and falls are detected from the box shape only.
+
+**False fall alarms**: a fall now needs the back **and** the legs to go flat within about a second and stay down for
+1.5 s (`FALL_HOLD_SEC`), so a worker bending over to shovel or tie rebar no longer counts. Without MediaPipe, the box
+must turn wide **and** shrink to 60% of its standing height (`FALL_HEIGHT_RATIO`). Run `python config.py`: if MediaPipe
+is not working, only the box shape is used and false alarms are more likely (fix: README, *Fall detection*). If a camera
+angle still misfires, switch fall alarms off on the **Settings** screen (Fall detection); everything else keeps working.
 
 **Slow (low FPS)**
 - Measure first: `python scripts\bench.py --source videos\demo.mp4`.

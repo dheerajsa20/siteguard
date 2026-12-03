@@ -19,7 +19,7 @@
 **Sound and phone**
 - [ ] Real voice recordings in `audio\` (not beeps): `python alerts.py` plays siren + Kannada + Hindi.
 - [ ] Speaker charged, cable/Bluetooth paired, volume tested in a noisy room.
-- [ ] `.env` with the Telegram token; `python alerts.py` sends the zone and fall photos to the phone.
+- [ ] `.env` with the Telegram token; `python alerts.py` sends a test photo of each alert type to the phone.
 - [ ] Phone hotspot ready for Telegram (exhibition Wi-Fi is often bad).
 
 **Laptop**

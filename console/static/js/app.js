@@ -179,17 +179,16 @@ function onIncident(item) {
   const m = TYPE_META[item.type] || {};
   const who = `Worker #${item.track_id} · ${item.camera} · ${timeOf(item.ts)}`;
   if (!isFresh(item)) return;
-  if (item.severity === "critical") {
-    toast({
-      title: m.label || item.label, body: who, tone: "critical", iconName: m.icon,
-      image: item.snapshot ? `${item.snapshot}?w=480` : null, timeout: 9000,
-      onClick: () => ctx.openIncident(item.id),
-    });
-    chime();
-    emit("alarm", item);
-  } else {
-    announce(`New incident: ${m.label || item.label}, ${who}`);
-  }
+  // every new incident alerts the supervisor: a pop-up with the photo and the chime
+  // (missing helmet / vest in orange, danger zone / fall in red with the live view flashing)
+  const critical = item.severity === "critical";
+  toast({
+    title: m.label || item.label, body: who, tone: critical ? "critical" : "warning", iconName: m.icon,
+    image: item.snapshot ? `${item.snapshot}?w=480` : null, timeout: critical ? 9000 : 7000,
+    onClick: () => ctx.openIncident(item.id),
+  });
+  chime();
+  if (critical) emit("alarm", item);
 }
 
 // ------------------------------------------------------------------ keyboard shortcuts

@@ -1,7 +1,7 @@
 // Settings: the safe subset of config.py that the console may change (stored in settings.json).
 import { api } from "../api.js";
 import { icon } from "../icons.js";
-import { $, errorState, esc, skeletonLines, toast } from "../ui.js";
+import { $, errorState, esc, skeletonLines, toast, TYPE_META, TYPES } from "../ui.js";
 
 const NUMBERS = [
   { key: "PERSIST_SEC", label: "Missing helmet or vest must last", unit: "seconds", min: 0.5, max: 30, step: 0.5,
@@ -43,6 +43,17 @@ export async function mount(root, ctx) {
             </div>`).join("")}</div>
         </section>
 
+        <section class="card" aria-labelledby="s-fall">
+          <div class="card-head"><h2 id="s-fall">Fall detection</h2></div>
+          <div class="card-body settings-phone">
+            <label class="switch"><input type="checkbox" id="f-FALL" ${values.FALL_ENABLED ? "checked" : ""}>
+              <span class="track"></span><span>Raise an alarm when a worker falls</span></label>
+            <p class="help">A fall needs the back <strong>and</strong> the legs to go flat within about a second and stay
+              down, so bending over to work does not count. If a camera angle still gives false fall alarms, switch this
+              off; helmet, vest and danger-zone alarms keep working.</p>
+          </div>
+        </section>
+
         <section class="card" aria-labelledby="s-voice">
           <div class="card-head"><h2 id="s-voice">Voice alerts</h2><span class="sub">Played in this order after the siren</span></div>
           <div class="card-body">
@@ -69,7 +80,11 @@ export async function mount(root, ctx) {
           <div class="card-head"><h2 id="s-phone">Phone alerts (Telegram)</h2></div>
           <div class="card-body settings-phone">
             <label class="switch"><input type="checkbox" id="f-TELEGRAM" ${values.TELEGRAM_ENABLED ? "checked" : ""}>
-              <span class="track"></span><span>Send a photo to Telegram for danger-zone entries and falls</span></label>
+              <span class="track"></span><span>Send a photo to Telegram when a worker is caught</span></label>
+            <fieldset class="type-checks"><legend class="small">Send for</legend>${TYPES.map((t) => `
+              <label class="checkbox"><input type="checkbox" data-tgtype="${t}" ${values.TELEGRAM_TYPES.includes(t) ? "checked" : ""}
+                ${values.TELEGRAM_ENABLED ? "" : "disabled"}><span>${esc(TYPE_META[t].label)}</span></label>`).join("")}
+            </fieldset>
             <p class="help">${data.telegram_configured
               ? `${icon("check", "icon icon-sm")} Telegram is set up in <code>.env</code>. The token is never shown here.`
               : `Telegram is <strong>not set up</strong>: add <code>TELEGRAM_TOKEN</code> and <code>TELEGRAM_CHAT_ID</code> to the <code>.env</code> file (see README, “Telegram alerts”). Without them nothing is sent, even when this is on.`}</p>
@@ -122,7 +137,18 @@ export async function mount(root, ctx) {
       root.querySelector(`[data-lang="${code}"]`)?.focus();
       updateSaveButton();
     }
-    if (t.id === "f-TELEGRAM") { values.TELEGRAM_ENABLED = t.checked; updateSaveButton(); }
+    if (t.id === "f-FALL") { values.FALL_ENABLED = t.checked; updateSaveButton(); }
+    if (t.id === "f-TELEGRAM") {
+      values.TELEGRAM_ENABLED = t.checked;
+      for (const c of root.querySelectorAll("[data-tgtype]")) c.disabled = !t.checked;
+      updateSaveButton();
+    }
+    if (t.dataset.tgtype) {
+      const on = new Set(values.TELEGRAM_TYPES);
+      if (t.checked) on.add(t.dataset.tgtype); else on.delete(t.dataset.tgtype);
+      values.TELEGRAM_TYPES = TYPES.filter((x) => on.has(x));
+      updateSaveButton();
+    }
   });
   root.addEventListener("click", async (e) => {
     const mv = e.target.closest("[data-move]");

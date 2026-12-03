@@ -59,7 +59,9 @@ AUDIO_DIR = "audio"       # siren.wav and {helmet,vest,zone,fall}_{lang}.wav
 SOUND_ENABLED = True      # False = no sound at all (e.g. in a quiet room)
 ALARM_GAP_SEC = 20.0      # after an alarm sound, stay quiet this long (new alerts are still saved
                           # and shown, just not sounded), so the speaker never beeps non-stop
-TELEGRAM_TYPES = ["zone", "fall"]   # only these send a phone alert
+VIOLATION_TYPES = ["no_helmet", "no_vest", "zone", "fall"]
+TELEGRAM_TYPES = ["no_helmet", "no_vest", "zone", "fall"]   # these send a photo to the phone
+                                    # (each worker at most once per COOLDOWN_SEC for the same thing)
 TELEGRAM_ENABLED = True   # False = never send to Telegram (the token in .env is kept)
 ENV_FILE = ".env"         # holds TELEGRAM_TOKEN and TELEGRAM_CHAT_ID (never commit it)
 TELEGRAM_TIMEOUT = 10     # seconds to wait for Telegram before giving up
@@ -67,12 +69,18 @@ TELEGRAM_RETRY_SEC = 60   # retry failed Telegram sends this often
 TELEGRAM_RETRY_MAX = 20   # keep at most this many failed sends (oldest dropped)
 
 # --- Fall detection (Shantanu) -------------------------------------------
+FALL_ENABLED = True       # False = no fall alarms at all (e.g. a camera angle where it misfires)
+FALL_NEED_LEGS = True     # pose: a fall also needs the LEGS to be horizontal (hip -> knee). A worker
+                          # bending over (shovelling, tying rebar) has a horizontal back but upright
+                          # legs, and is not a fall. Hidden legs = no decision from the pose.
 FALL_ANGLE_UPRIGHT = 30   # body angle from vertical (degrees) below this = upright
 FALL_ANGLE_FALLEN = 60    # above this = lying
 FALL_ASPECT_UPRIGHT = 0.8 # backup signal: box width/height below this = upright
-FALL_ASPECT_FALLEN = 1.2  # above this = lying
+FALL_ASPECT_FALLEN = 1.5  # above this = lying
+FALL_HEIGHT_RATIO = 0.6   # backup signal: the box must also shrink to 60% of its upright height
+                          # (a box that just jumps wide, e.g. partly hidden behind rebar, is no fall)
 FALL_DROP_SEC = 1.0       # upright -> lying must happen within this time (a fall is fast)
-FALL_HOLD_SEC = 1.0       # ...and the worker must stay down at least this long
+FALL_HOLD_SEC = 1.5       # ...and the worker must stay down at least this long
 FALL_WINDOW_SEC = 3.0     # history kept per worker
 FALL_FORGET_SEC = 10.0    # forget a worker not seen for this long
 FALL_MIN_CROP_H = 40      # run pose only on crops at least this tall (pixels)
@@ -120,6 +128,8 @@ EDITABLE = {
     "CONF": (float, 0.1, 0.95),
     "LANGS": (list, 1, len(LANG_NAMES)),      # 1 to 4 language codes, in playing order
     "TELEGRAM_ENABLED": (bool, None, None),
+    "FALL_ENABLED": (bool, None, None),
+    "TELEGRAM_TYPES": ("types", 0, len(VIOLATION_TYPES)),   # which violations go to the phone
 }
 DEFAULTS = {name: globals()[name] for name in EDITABLE}   # the values written above
 
@@ -145,6 +155,12 @@ def clean_settings(values):
                 errors[name] = f"must be between {low:g} and {high:g}"
             else:
                 clean[name] = float(value)
+        elif kind == "types":
+            if (not isinstance(value, list) or any(v not in VIOLATION_TYPES for v in value)
+                    or len(set(value)) != len(value)):
+                errors[name] = f"choose from {', '.join(VIOLATION_TYPES)}"
+            else:
+                clean[name] = [t for t in VIOLATION_TYPES if t in value]
         else:  # list of languages
             if (not isinstance(value, list) or not low <= len(value) <= high
                     or any(v not in LANG_NAMES for v in value) or len(set(value)) != len(value)):

@@ -235,6 +235,8 @@
 .lang-order { min-width: 90px; text-align: right; }
 .settings-phone { display: grid; gap: var(--s-3); }
 .settings-phone .help .icon { display: inline; vertical-align: -3px; color: var(--good); }
+.type-checks { border: 0; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--s-2) var(--s-4); }
+.type-checks legend { color: var(--text-muted); margin-bottom: var(--s-2); padding: 0; }
 .settings-bar {
   position: sticky; bottom: 0; z-index: 5; max-width: 1100px;
   display: flex; align-items: center; justify-content: space-between; gap: var(--s-3); flex-wrap: wrap;

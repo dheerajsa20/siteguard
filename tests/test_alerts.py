@@ -114,12 +114,19 @@ def test_telegram_only_for_configured_types(monkeypatch):
 
     monkeypatch.setattr(alerts.requests, "post", fake_post)
     alerts._telegram = ("TOKEN", "CHAT")
+    # default: every kind of violation goes to the phone, missing helmet / vest included
     alerts.alert(violation("no_helmet"), FRAME, "cam1")
+    assert alerts.flush(5)
+    assert wait_until(lambda: len(calls) == 1 and alerts._telegram_q.unfinished_tasks == 0)
+    assert calls[0][1]["caption"].startswith("NO HELMET – Worker 7 – cam1 – ")
+    # a type switched off in Settings is not sent
+    calls.clear()
+    monkeypatch.setattr(config, "TELEGRAM_TYPES", ["zone", "fall"])
     alerts.alert(violation("no_vest"), FRAME, "cam1")
     alerts.alert(violation("zone"), FRAME, "cam1")
     assert alerts.flush(5)
     assert wait_until(lambda: alerts._telegram_q.unfinished_tasks == 0)
-    assert len(calls) == 1                                   # zone only, not no_helmet / no_vest
+    assert len(calls) == 1                                   # zone only, not no_vest
     url, data, timeout = calls[0]
     assert url == "https://api.telegram.org/botTOKEN/sendPhoto"
     assert data["chat_id"] == "CHAT"

@@ -139,7 +139,7 @@ def current_violations(detections, frame=None, zones=None, now=None):
                 types.add("no_vest")
         if in_any_zone(feet_point(box), zones):
             types.add("zone")
-        if fall_module is not None and frame is not None:
+        if fall_module is not None and frame is not None and config.FALL_ENABLED:
             crop = frame[max(0, box[1]):box[3], max(0, box[0]):box[2]]
             try:
                 fallen = crop.size and (fall_module.is_fallen(tid, crop) if now is None
