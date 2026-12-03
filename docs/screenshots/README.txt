@@ -8,7 +8,6 @@ State screenshots:
   state-empty-incidents-*          incidents screen with no data
   state-server-down-*              the console server stopped while the page was open
   state-5000-incidents-*           incidents screen with 5,000 incidents in the database
-styleguide-1600.png                every component in both themes (http://localhost:8000/styleguide)
 
 The incidents in these pictures are SAMPLE data from scripts/fake_data.py (marked "Sample" in the
 console) plus a few real alerts from main.py running on videos/synthetic.mp4 (coloured boxes as

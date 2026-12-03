@@ -54,7 +54,7 @@ export async function mount(root, ctx) {
       <section class="card zone-stage-card" aria-label="Zone drawing area">
         <div class="card-head">
           <div class="btn-group">
-            <button class="btn btn-sm" id="z-new">${icon("plus", "icon icon-sm")}New zone <kbd class="kbd">n</kbd></button>
+            <button class="btn btn-sm" id="z-new">${icon("plus", "icon icon-sm")}New zone</button>
             <button class="btn btn-sm btn-ghost" id="z-refresh" title="Load the newest camera picture">${icon("refresh", "icon icon-sm")}Refresh picture</button>
           </div>
           <span class="sub" id="z-mode" aria-live="polite"></span>
@@ -71,10 +71,9 @@ export async function mount(root, ctx) {
         <div class="card-foot zone-help">
           <strong>How to edit</strong>
           <ul>
-            <li><b>New zone:</b> click points around the area; click the first point, double-click or press <kbd class="kbd">Enter</kbd> to finish.</li>
-            <li><b>Move</b> a point or a whole zone by dragging it. Arrow keys move the selected point (<kbd class="kbd">Shift</kbd> = 10 px).</li>
-            <li><b>Add a point:</b> drag a small “+” on an edge. <b>Remove a point:</b> select it and press <kbd class="kbd">Delete</kbd>.</li>
-            <li><kbd class="kbd">Esc</kbd> stops drawing · <kbd class="kbd">Ctrl</kbd>+<kbd class="kbd">Z</kbd> undo.</li>
+            <li>New zone: click around the area, then click the first point again (or double-click) to finish.</li>
+            <li>Drag a point or a whole zone to move it. Drag a “+” on an edge to add a point.</li>
+            <li>To remove a point, click it and press Delete.</li>
           </ul>
         </div>
       </aside>
@@ -183,8 +182,8 @@ export async function mount(root, ctx) {
     stage.classList.remove("has-frame");
     const n = $("#z-noframe", root);
     n.hidden = false;
-    n.innerHTML = `${icon("camera", "icon icon-lg")}<strong>No camera picture</strong>
-      <p>Start <code>main.py</code> to draw on the real camera view. You can still edit the zones on this ${W} × ${H} grid.</p>`;
+    n.innerHTML = `<strong>No camera picture</strong>
+      <p>Start <code>main.py</code> to draw on the real camera view. You can still draw zones on this ${W} × ${H} grid.</p>`;
   });
 
   async function loadZones() {

@@ -50,8 +50,8 @@ function render() {
         <textarea id="status-note" class="input" maxlength="500" placeholder="What was done? For example: spoke to the worker, barrier repaired.">${esc(it.note)}</textarea>
         <span class="help" id="note-count" aria-live="polite">${it.note.length} / 500</span></div>
       <div class="btn-group" id="status-actions">
-        ${it.status !== "acknowledged" && it.status !== "resolved" ? `<button class="btn btn-primary" data-status="acknowledged">${icon("check")}Acknowledge <kbd class="kbd">a</kbd></button>` : ""}
-        ${it.status !== "resolved" ? `<button class="btn btn-good" data-status="resolved">${icon("check")}Resolve <kbd class="kbd">r</kbd></button>` : ""}
+        ${it.status !== "acknowledged" && it.status !== "resolved" ? `<button class="btn btn-primary" data-status="acknowledged">${icon("check")}Acknowledge</button>` : ""}
+        ${it.status !== "resolved" ? `<button class="btn btn-good" data-status="resolved">${icon("check")}Resolve</button>` : ""}
         ${it.status !== "open" ? `<button class="btn" data-status="open">${icon("undo")}Reopen</button>` : ""}
         ${it.status === "resolved" ? `<button class="btn" data-status="resolved" data-note-only>Save note</button>` : ""}
       </div>

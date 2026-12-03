@@ -86,37 +86,6 @@ export function longDate(iso) {
 export const nf = new Intl.NumberFormat();
 export function num(n) { return n === null || n === undefined ? "—" : nf.format(n); }
 
-export function reducedMotion() {
-  return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-}
-
-/** Make the number in `el` tick to `to`, with a short highlight when it changes. */
-export function tween(el, to, { duration = 450, suffix = "" } = {}) {
-  if (!el) return;
-  const from = Number(el.dataset.value ?? NaN);
-  el.dataset.value = to;
-  if (Number.isNaN(from) || from === to || reducedMotion()) {
-    el.textContent = num(to) + suffix;
-    if (!Number.isNaN(from) && from !== to) flash(el);
-    return;
-  }
-  const start = performance.now();
-  const step = (t) => {
-    const k = Math.min(1, (t - start) / duration);
-    const eased = 1 - Math.pow(1 - k, 3);
-    el.textContent = num(Math.round(from + (to - from) * eased)) + suffix;
-    if (k < 1) requestAnimationFrame(step);
-  };
-  requestAnimationFrame(step);
-  flash(el);
-}
-
-export function flash(el) {
-  el.classList.remove("flash");
-  void el.offsetWidth;            // restart the animation
-  el.classList.add("flash");
-}
-
 /** Delta text vs yesterday. For violations more is worse; for the score more is better. */
 export function delta(change, { moreIsBad = true, unit = "" } = {}) {
   if (change === null || change === undefined) return "";

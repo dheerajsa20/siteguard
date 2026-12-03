@@ -72,17 +72,14 @@ slow detection down. The supervisor's actions (incident status, zones, settings)
 
 | Screen | What it shows | Screenshot |
 | --- | --- | --- |
-| **Overview** | Safety score ring, today's counts with 24-hour sparklines and change vs yesterday, live camera with zone overlay and LIVE badge, live incident feed (new incidents slide in within a second), hourly timeline by type, top risks. A critical incident (zone entry, fall) shows a toast with the snapshot, pulses the live panel red and, if sound is on, plays a chime in the browser. | `docs/screenshots/overview-dark-1920x1080.png` |
+| **Overview** | Safety score and today's counts with the change vs yesterday, live camera with zone overlay, live incident feed, violations per hour by type. A critical incident (zone entry, fall) shows a pop-up with the snapshot, outlines the live panel in red and, if sound is on, plays a chime in the browser. | `docs/screenshots/overview-dark-1920x1080.png` |
 | **Incidents** | Filterable, sortable table (type, status, date range, worker search; camera from the top bar) with pages. Click a row for the detail drawer: large snapshot, details, Acknowledge / Resolve with a note, previous / next. | `docs/screenshots/incidents-*.png`, `drawer-*.png` |
 | **Zones** | The current camera picture: draw, move, edit, name and delete danger-zone polygons, then save. Replaces `draw_zones.py` for normal use (the script still works). | `docs/screenshots/zones-*.png` |
-| **Reports** | Daily summary for a date (score, counts, statuses, timeline, top risks, key snapshots); Print / save as PDF, Download CSV. | `docs/screenshots/reports-*.png` |
+| **Reports** | Daily summary for a date (score, counts, statuses, timeline, top risks, snapshots); Print / save as PDF, Download CSV. | `docs/screenshots/reports-*.png` |
 | **Settings** | Seconds before alarms, cooldown, confidence, voice languages and their order, Telegram on/off (the token stays in `.env` and is never shown). Saved in `settings.json`; they apply the next time `main.py` starts. | `docs/screenshots/settings-*.png` |
 
 Top bar: camera, date, health pill (**Live** / **Detector stopped** / **Reconnecting**), light/dark theme
-(remembered), alert chime on/off. If the server or `main.py` stops, a banner says so.
-
-Keyboard: `g o` overview, `g i` incidents, `g z` zones, `g r` reports, `g s` settings, `/` search,
-`j` / `k` next / previous incident, `Enter` open, `a` acknowledge, `r` resolve, `Esc` close, `?` all shortcuts.
+(remembered), alert chime on/off. If the console server cannot be reached, a banner says so.
 
 Notes
 - To show the console without a camera: `python scripts\fake_data.py` adds realistic **sample** incidents over
@@ -91,7 +88,7 @@ Notes
   devices on the same network open it: only do this on a trusted network, there is no login.
 - The live frame no longer has zones drawn into it (the console draws them). For the Streamlit dashboard, set
   `LIVE_SHOW_ZONES = True` in `config.py`.
-- Component catalogue for developers: http://localhost:8000/styleguide. API docs: http://localhost:8000/api/docs.
+- API docs: http://localhost:8000/api/docs.
 
 ## Setup in detail
 
