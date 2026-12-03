@@ -29,6 +29,13 @@ supervisor would say it; short and clear, at most 3 seconds):
   zone   : "Danger! You are in a restricted area. Step back now."
   fall   : "Emergency! A worker has fallen. Supervisor, help immediately."
 
+Recorded on a PHONE? (.m4a, .mp3, .opus from WhatsApp, ...)
+  1. Copy the recordings to one folder on the laptop (USB cable, Google Drive,
+     or WhatsApp/Telegram "send to yourself" as a document).
+  2. Rename each to its clip name, keeping the extension: helmet_kn.m4a, vest_hi.mp3, ...
+  3. python scripts\import_voice_clips.py C:\path\to\that\folder
+     (converts to WAV here, cuts the silence, makes them equally loud)
+
 Recording tips
   - Record on a phone in a quiet room, 20-30 cm from the mouth, loud and clear.
   - Cut the silence at the start and end (Audacity is free).

@@ -43,6 +43,26 @@ Every time you open a new terminal, activate the venv first (see Troubleshooting
 venv\Scripts\activate
 ```
 
+## Live CCTV camera
+
+`run_console.bat` takes a live camera instead of a video file. The laptop must be on the **same network** as the
+camera (same Wi-Fi / switch as the camera or its recorder). Put the address in quotes:
+
+| Camera | Command |
+| --- | --- |
+| Laptop webcam (a USB camera is usually `1`) | `run_console.bat 0` |
+| Phone as a camera: Android app **IP Webcam**, tap *Start server*, use the address it shows | `run_console.bat "http://192.168.1.20:8080/video"` |
+| Hikvision camera or recorder (channel 1, main stream) | `run_console.bat "rtsp://admin:PASSWORD@192.168.1.64:554/Streaming/Channels/101"` |
+| Dahua / CP Plus | `run_console.bat "rtsp://admin:PASSWORD@192.168.1.108:554/cam/realmonitor?channel=1&subtype=0"` |
+| Other brands | the camera's manual or web page lists its "RTSP URL" |
+
+- For a slow laptop use the camera's smaller second stream: Hikvision `.../Channels/102`, Dahua `subtype=1`.
+- A password with `@`, `:` or `#` must be written as `%40`, `%3A`, `%23` in the address.
+- Test the address first in **VLC** (Media -> Open Network Stream). If VLC shows the picture, SiteGuard can read it.
+- The Live view title shows `cam1 · IP camera 192.168.1.64` (never the password). If the stream drops (Wi-Fi blip,
+  camera reboot), the detector reconnects by itself every 2 seconds.
+- Draw the danger zones again for the camera's view (Zones screen).
+
 ## Web console
 
 `python -m console` (or `run_console.bat`, which also starts the detector) serves the console at
@@ -202,6 +222,12 @@ is used. Models trained on Roboflow's construction-site-safety style datasets (c
 `NO-Construction-Hat`, `Safety-Vest`, `NO-Safety-Vest`, `Person`) work without changes: put the `.pt` file at
 `models\ppe.pt`. Only use weights and videos you have the right to use.
 
+**How fast the alarm comes:** when the model sees a bare head or a missing vest with at least `INSTANT_CONF` (0.75)
+confidence in two checks in a row, the alarm goes off **at once**. Less sure detections (and the "absence" rule)
+must last `PERSIST_SEC` (1 s); if the detector loses them for less than `PPE_GAP_SEC` (0.7 s), the time keeps
+running instead of starting again. Both are on the **Settings** screen (restart `run_console.bat` after saving).
+If a saved `settings.json` still says 3 seconds, change it there.
+
 More training data from our own cameras: `python scripts\extract_frames.py`, upload `frames\` to Roboflow, label,
 make a new dataset version and train again.
 
@@ -210,6 +236,9 @@ make a new dataset version and train again.
 `audio\` must contain `siren.wav` and `{helmet,vest,zone,fall}_{lang}.wav` for every language in `LANGS`
 (`config.py`). The placeholders from `scripts\make_placeholder_audio.py` are beeps. **Replace them with real
 recordings by native speakers**: the file names, phrases and recording tips are in `audio\README.txt`.
+Recorded on a phone? Rename the files to the clip names (`helmet_kn.m4a`, `vest_hi.mp3`, ...), put them in one
+folder and run `python scripts\import_voice_clips.py C:\path\to\folder`: it converts any phone format to WAV,
+cuts the silence at both ends and makes all clips equally loud. Then `python alerts.py` plays them.
 To add Tamil or Odia, record the four clips (`helmet_ta.wav`, ... / `helmet_or.wav`, ...) and add `"ta"` or `"or"`
 to `LANGS`. Test with `python alerts.py`.
 

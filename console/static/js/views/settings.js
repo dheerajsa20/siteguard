@@ -5,7 +5,9 @@ import { $, errorState, esc, skeletonLines, toast, TYPE_META, TYPES } from "../u
 
 const NUMBERS = [
   { key: "PERSIST_SEC", label: "Missing helmet or vest must last", unit: "seconds", min: 0.5, max: 30, step: 0.5,
-    help: "A worker must be without a helmet or vest for this long before an alarm. Higher = fewer false alarms when a detection flickers; lower = faster alarms." },
+    help: "A worker must be without a helmet or vest for this long before an alarm (if the model loses them for under 0.7 s, the time keeps running). Higher = fewer false alarms; lower = faster alarms." },
+  { key: "INSTANT_CONF", label: "Alarm at once when the model is this sure", unit: "0.50 – 1.00", min: 0.5, max: 1, step: 0.05,
+    help: "When the model sees a bare head or a missing vest with at least this confidence (in two checks in a row), the alarm goes off at once without waiting. 1.00 = never at once. 0.75 is a good start." },
   { key: "ZONE_PERSIST_SEC", label: "Danger-zone entry must last", unit: "seconds", min: 0, max: 10, step: 0.1,
     help: "How long a worker's feet must be inside a danger zone before the alarm. Keep it short: entering a zone is critical." },
   { key: "COOLDOWN_SEC", label: "Do not repeat an alarm for", unit: "seconds", min: 5, max: 3600, step: 5,

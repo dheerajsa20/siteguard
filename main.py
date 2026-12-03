@@ -4,7 +4,8 @@ Usage:
   python main.py                                   # uses config.VIDEO_SOURCE
   python main.py --source videos/test1.mp4
   python main.py --source 0                        # webcam
-  python main.py --source rtsp://user:pass@ip:554/stream1 --camera cam2
+  python main.py --source rtsp://user:pass@ip:554/stream1 --camera cam2   # CCTV camera / recorder
+  python main.py --source http://192.168.1.20:8080/video  # phone camera ("IP Webcam" app)
   python main.py --no-display                      # no window (for testing)
   python main.py --source videos/demo.mp4 --loop   # replay forever (exhibition)
   python main.py --source videos/test1.mp4 --save out.mp4   # also save the annotated video
@@ -57,12 +58,34 @@ class LatestFrameReader:
         self.stopped = True
 
 
+def is_live(src):
+    return str(src).isdigit() or str(src).lower().startswith(("rtsp://", "http://", "https://"))
+
+
 def open_source(src):
-    live = str(src).isdigit() or str(src).lower().startswith(("rtsp://", "http://", "https://"))
+    live = is_live(src)
+    # RTSP over TCP: no grey, smeared frames when Wi-Fi drops packets (UDP, OpenCV's default)
+    os.environ.setdefault("OPENCV_FFMPEG_CAPTURE_OPTIONS", "rtsp_transport;tcp")
     cap = cv2.VideoCapture(int(src) if str(src).isdigit() else src)
     if not cap.isOpened():
-        raise SystemExit(f"Could not open video source: {src}")
+        raise SystemExit(f"Could not open video source: {source_label(src)}. Check the address, user name and "
+                         f"password, and that this laptop is on the same network as the camera.")
     return cap, live
+
+
+def reopen_live(src, reader, cap):
+    """The camera stream stopped (network blip, camera rebooted): try again every 2 s until it is back."""
+    reader.stop()
+    cap.release()
+    while True:
+        print(f"[main] lost the camera ({source_label(src)}); reconnecting in 2 s ... (Ctrl+C to stop)")
+        time.sleep(2)
+        try:
+            cap, _ = open_source(src)
+        except SystemExit:
+            continue
+        print("[main] camera connected again")
+        return LatestFrameReader(cap), cap
 
 
 def zones_file_mtime():
@@ -206,7 +229,12 @@ def source_label(src):
     if s.isdigit():
         return f"webcam {s}"
     if "://" in s:
-        return "IP camera"
+        from urllib.parse import urlsplit
+        try:
+            host = urlsplit(s).hostname
+        except ValueError:
+            host = None
+        return f"IP camera {host}" if host else "IP camera"      # user name and password left out
     return os.path.basename(s)
 
 
@@ -266,7 +294,9 @@ def draw_legend(frame, show_keys=True):
 def main(argv=None):
     """argv: list of arguments (for tests); None means use the command line."""
     ap = argparse.ArgumentParser()
-    ap.add_argument("--source", default=config.VIDEO_SOURCE)
+    # run_console.bat passes the source in SITEGUARD_SOURCE: camera addresses with & or ? survive that,
+    # and the password never appears in a window title
+    ap.add_argument("--source", default=os.environ.get("SITEGUARD_SOURCE") or config.VIDEO_SOURCE)
     ap.add_argument("--camera", default=config.CAMERA)
     ap.add_argument("--no-display", action="store_true", help="no window (for testing)")
     ap.add_argument("--loop", action="store_true", help="replay a video file forever (exhibition demo)")
@@ -286,7 +316,7 @@ def main(argv=None):
 
 
 def run(a):
-    print(f"[main] source: {a.source}")
+    print(f"[main] source: {source_label(a.source)}")
     db.init_db()
     zones = load_zones(a.camera)
     print(f"[main] {len(zones)} danger zone(s) for {a.camera}")
@@ -313,7 +343,7 @@ def run(a):
                 if reader:
                     time.sleep(0.01)
                     if not reader.ok:
-                        break
+                        reader, cap = reopen_live(a.source, reader, cap)
                     continue
                 if a.loop and frames_this_loop > 0:          # video ended: start it again
                     clock_offset += video_t + 1.0 / (cap.get(cv2.CAP_PROP_FPS) or 25)

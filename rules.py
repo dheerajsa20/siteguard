@@ -4,8 +4,9 @@ Turns raw detections into confirmed violations:
   - PPE:  is there a helmet on the head region / a vest on the torso region?
   - Zone: are the worker's feet inside a danger polygon?
   - Fall: does fall.is_fallen() say this worker fell?
-A violation is reported only after it has lasted long enough (persistence)
-and only once per cooldown period per worker, so alerts do not repeat.
+A violation is reported only after it has lasted long enough (persistence), or at
+once when the model is very sure it sees a bare head / no vest, and only once per
+cooldown period per worker, so alerts do not repeat.
 """
 import time
 
@@ -29,6 +30,8 @@ except Exception as e:                 # noqa: BLE001
 _first_seen = {}    # when the violation started
 _last_alert = {}    # when we last reported it
 _last_seen_id = {}  # track_id -> last time this worker was seen
+_last_hit = {}      # when the violation was last seen (short gaps do not restart its timer)
+_strong_run = {}    # checks in a row with a very sure "NO-helmet" / "NO-vest" box
 _poly_cache = {}    # zone list id -> prepared polygons
 
 
@@ -81,6 +84,11 @@ def flagged(person, boxes):
     return any(_inside(_centre(b[:4]), person) for b in boxes)
 
 
+def flag_conf(person, boxes):
+    """Highest confidence of the no_helmet / no_vest boxes inside this person's box (0 if none)."""
+    return max((b[4] if len(b) > 4 else 0.0 for b in boxes if _inside(_centre(b[:4]), person)), default=0.0)
+
+
 def feet_point(p):
     return ((p[0] + p[2]) / 2, p[3])
 
@@ -119,7 +127,7 @@ def ppe_rule(detections):
 def current_violations(detections, frame=None, zones=None, now=None):
     """What is wrong in THIS frame, before persistence/cooldown.
     now: the clock check() uses (video time for files), passed on to fall.py.
-    Returns {track_id: {"box": box, "types": set_of_types}}."""
+    Returns {track_id: {"box": box, "types": set_of_types, "strong": types_seen_very_surely}}."""
     helmets = detections.get("helmets", [])
     vests = detections.get("vests", [])
     no_h = detections.get("no_helmets", [])
@@ -131,12 +139,15 @@ def current_violations(detections, frame=None, zones=None, now=None):
         if tid is None:
             continue
         box = (int(x1), int(y1), int(x2), int(y2))
-        types = set()
+        types, strong = set(), set()
         if ppe_model and (y2 - y1) >= config.MIN_PERSON_HEIGHT:
-            if flagged(box, no_h) or (not negative_only and not has_helmet(box, helmets)):
-                types.add("no_helmet")
-            if flagged(box, no_v) or (not negative_only and not has_vest(box, vests)):
-                types.add("no_vest")
+            for vtype, neg, found, has in (("no_helmet", no_h, helmets, has_helmet),
+                                           ("no_vest", no_v, vests, has_vest)):
+                sure = flag_conf(box, neg)
+                if sure > 0 or (not negative_only and not has(box, found)):
+                    types.add(vtype)
+                if sure >= config.INSTANT_CONF:
+                    strong.add(vtype)
         if in_any_zone(feet_point(box), zones):
             types.add("zone")
         if fall_module is not None and frame is not None and config.FALL_ENABLED:
@@ -150,8 +161,13 @@ def current_violations(detections, frame=None, zones=None, now=None):
                 pass
             except Exception as e:        # noqa: BLE001  never let fall.py crash the loop
                 print(f"[rules] fall check error: {e}")
-        out[tid] = {"box": box, "types": types}
+        out[tid] = {"box": box, "types": types, "strong": strong}
     return out
+
+
+def _gap(vtype):
+    """How long a violation may disappear without restarting its timer (detector flicker)."""
+    return config.PPE_GAP_SEC if vtype in ("no_helmet", "no_vest") else 0.0
 
 
 def _needed(vtype):
@@ -175,10 +191,15 @@ def check(detections, frame, zones, now=None):
         for vtype in ("no_helmet", "no_vest", "zone", "fall"):
             key = (tid, vtype)
             if vtype not in info["types"]:
-                _first_seen.pop(key, None)          # violation stopped: reset its timer
+                _strong_run.pop(key, None)
+                if now - _last_hit.get(key, -1e9) > _gap(vtype):
+                    _first_seen.pop(key, None)      # violation stopped: reset its timer
                 continue
+            _last_hit[key] = now
             start = _first_seen.setdefault(key, now)
-            if now - start < _needed(vtype):
+            run = _strong_run[key] = _strong_run.get(key, 0) + 1 if vtype in info["strong"] else 0
+            sure = run >= config.INSTANT_FRAMES     # the model is very sure: do not wait
+            if not sure and now - start < _needed(vtype):
                 continue
             if now - _last_alert.get(key, -1e9) < config.COOLDOWN_SEC:
                 continue
@@ -188,7 +209,7 @@ def check(detections, frame, zones, now=None):
     # forget workers we have not seen for a while
     for tid in [t for t, seen in _last_seen_id.items() if now - seen > config.FORGET_SEC]:
         _last_seen_id.pop(tid, None)
-        for d in (_first_seen, _last_alert):
+        for d in (_first_seen, _last_alert, _last_hit, _strong_run):
             for k in [k for k in d if k[0] == tid]:
                 d.pop(k, None)
     return alerts
@@ -201,7 +222,7 @@ def zones_changed():
 
 def reset():
     """Clear all state (used by tests and the self-test)."""
-    for d in (_first_seen, _last_alert, _last_seen_id, _poly_cache):
+    for d in (_first_seen, _last_alert, _last_seen_id, _last_hit, _strong_run, _poly_cache):
         d.clear()
     if fall_module is not None and hasattr(fall_module, "reset"):
         fall_module.reset()
@@ -219,5 +240,5 @@ if __name__ == "__main__":
         for v in check(det, None, [zone] if step >= 30 else [], t):
             print(f"t={t:4.1f}s  ALERT {v['type']:<9} worker {v['track_id']}")
         t += 0.1
-    print("Expected: no_helmet at about t=3.0 s, zone at about t=3.5 s (0.5 s after entering).")
+    print(f"Expected: no_helmet at about t={config.PERSIST_SEC:.1f} s, zone at about t=3.5 s (0.5 s after entering).")
     print(f"Shapely in use: {HAVE_SHAPELY}, fall detection module: {fall_module is not None}")
