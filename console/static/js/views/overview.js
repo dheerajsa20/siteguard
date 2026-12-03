@@ -278,7 +278,7 @@ export async function mount(root, ctx) {
     await pullFrame();
     if (!alive || !streamOn) return;
     const fps = (state.health && state.health.live_fps) || 5;
-    frameTimer = setTimeout(frameLoop, Math.max(100, 1000 / fps));
+    frameTimer = setTimeout(frameLoop, Math.max(40, 1000 / fps));
   }
   function startStream() {
     if (streamOn) return;

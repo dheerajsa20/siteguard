@@ -68,9 +68,30 @@ def open_source(src):
     os.environ.setdefault("OPENCV_FFMPEG_CAPTURE_OPTIONS", "rtsp_transport;tcp")
     cap = cv2.VideoCapture(int(src) if str(src).isdigit() else src)
     if not cap.isOpened():
-        raise SystemExit(f"Could not open video source: {source_label(src)}. Check the address, user name and "
-                         f"password, and that this laptop is on the same network as the camera.")
+        raise SystemExit(source_error(src, live))
     return cap, live
+
+
+def source_error(src, live):
+    """Why a source did not open, in words that fit it: a camera, a missing file, or a file OpenCV cannot read."""
+    name = source_label(src)
+    if live:
+        if str(src).isdigit():
+            return (f"Could not open {name}. Is a camera connected, and is it not in use by another app? "
+                    f"(Mac: System Settings > Privacy & Security > Camera: allow Terminal.)")
+        return (f"Could not open video source: {name}. Check the address, user name and password, "
+                f"and that this laptop is on the same network as the camera.")
+    if not os.path.exists(src):
+        folder = os.path.dirname(src) or "."
+        try:
+            videos = sorted(f for f in os.listdir(folder) if not f.startswith("."))
+        except OSError:
+            videos = []
+        found = f" Files in {folder}: {', '.join(videos)}" if videos else ""
+        return f"The video file was not found: {src}.{found}"
+    return (f"The video file {name} exists but could not be read. It may use a format OpenCV cannot "
+            f"decode (iPhone videos are often HEVC/H.265 or .mov). Convert it to H.264 MP4, e.g.: "
+            f"python scripts/convert_video.py \"{src}\"")
 
 
 def reopen_live(src, reader, cap):
@@ -399,11 +420,16 @@ def run(a):
             shown_types = {tid: set(types) for tid, types in active.items()}
             for tid, recent in flash.items():
                 shown_types.setdefault(tid, set()).update(t for t, until in recent.items() if until > wall)
-            # the live frame for the console: boxes and labels (the console draws the zones itself)
+            # the live frame for the console: only frames detected just now (on the others the boxes
+            # are from an earlier frame and lag behind moving workers, which looked like jumping boxes)
+            send_live = fresh and time.time() - last_live >= 1.0 / max(1, config.LIVE_FPS)
+            if not (send_live or a.save or not a.no_display):
+                if a.max_frames and n_frames >= a.max_frames:
+                    break
+                continue                                  # nobody sees this frame: do not draw it
+            # boxes and labels (the console draws the zones itself)
             live_img = draw(frame, det, zones if config.LIVE_SHOW_ZONES else [], shown_types, None)
-            # only frames detected just now: on the others the boxes are from an earlier frame and
-            # lag behind moving workers (that looked like jumping, misplaced boxes in the console)
-            if fresh and time.time() - last_live >= 1.0 / max(1, config.LIVE_FPS):
+            if send_live:
                 save_live(live_img)
                 last_live = time.time()
             # the window and the saved video also get the red zones and the colour legend

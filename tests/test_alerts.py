@@ -42,7 +42,7 @@ class FakeSound:
 
 
 def fake_pygame():
-    return SimpleNamespace(mixer=SimpleNamespace(init=lambda: None, Sound=FakeSound))
+    return SimpleNamespace(mixer=SimpleNamespace(init=lambda: None, quit=lambda: None, Sound=FakeSound))
 
 
 def wait_until(condition, timeout=10.0):
@@ -61,6 +61,7 @@ def sandbox(tmp_path, monkeypatch):
     monkeypatch.setattr(config, "SNAP_DIR", str(tmp_path / "snapshots"))
     monkeypatch.setattr(config, "AUDIO_DIR", str(tmp_path / "audio"))
     monkeypatch.setattr(config, "SOUND_ENABLED", True)
+    monkeypatch.setattr(config, "ALARM_REPEAT", 1)          # one round per alarm, unless a test says otherwise
     monkeypatch.setattr(config, "TELEGRAM_RETRY_SEC", 3600)  # no automatic retries during tests
     monkeypatch.setitem(sys.modules, "pygame", fake_pygame())   # never play real sounds in tests
     db.close()
@@ -201,3 +202,23 @@ def test_alarm_sound_stays_quiet_for_the_gap(monkeypatch):
     assert alerts.flush(5)
     with sqlite3.connect(config.DB_PATH) as c:                     # every alert was still recorded
         assert c.execute("SELECT COUNT(*) FROM violations").fetchone()[0] == 3
+
+
+def test_alarm_is_played_three_times_and_the_mixer_is_closed_after(monkeypatch):
+    """Workers must not miss an alarm: siren + every language, ALARM_REPEAT times. Afterwards the
+    mixer is closed: an open mixer kept an audio thread busy and slowed YOLO down to a third."""
+    make_placeholder_audio.main(["--out", config.AUDIO_DIR])
+    monkeypatch.setattr(config, "ALARM_REPEAT", 3)
+    monkeypatch.setattr(config, "ALARM_REPEAT_PAUSE", 0.05)
+    monkeypatch.setattr(FakeSound, "length", 0.05)
+    state = {"open": 0, "closed": 0}
+    pg = fake_pygame()
+    pg.mixer.init = lambda: state.__setitem__("open", state["open"] + 1)
+    pg.mixer.quit = lambda: state.__setitem__("closed", state["closed"] + 1)
+    monkeypatch.setitem(sys.modules, "pygame", pg)
+    alerts.alert(violation("no_helmet"), FRAME, "cam1")
+    one_round = ["siren"] + [f"helmet_{lang}" for lang in config.LANGS]
+    assert wait_until(lambda: len(FakeSound.played) == 3 * len(one_round) and not alerts.sound_busy())
+    assert FakeSound.played == one_round * 3
+    assert state == {"open": 1, "closed": 1}
+    assert alerts._sounds == {}

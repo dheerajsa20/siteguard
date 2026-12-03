@@ -16,6 +16,7 @@ TRACKER = "siteguard_botsort.yaml"  # BoT-SORT + re-identification: a worker kee
                                     # "siteguard_tracker.yaml" (ByteTrack)
 TRACK_CONF = 0.1                    # weak person boxes still go to the tracker so IDs do not change
 IMGSZ = 480                         # image size given to YOLO (smaller = faster)
+USE_MPS = True                      # Apple Silicon Mac: run YOLO on its GPU (False = CPU only)
 SHOW_ALL_CLASSES = True             # also draw the model's other classes (mask, cone, machinery...)
 FRAME_SKIP = 2                      # process every Nth frame
 
@@ -60,6 +61,8 @@ LANGS = ["kn", "hi"]      # voice alert languages, played in this order
                           # (later: add "ta" for Tamil and "or" for Odia, after recording the clips)
 AUDIO_DIR = "audio"       # siren.wav and {helmet,vest,zone,fall}_{lang}.wav
 SOUND_ENABLED = True      # False = no sound at all (e.g. in a quiet room)
+ALARM_REPEAT = 3          # play the siren + voice messages this many times per alarm (workers must not miss it)
+ALARM_REPEAT_PAUSE = 0.5  # seconds of silence between the repeats
 ALARM_GAP_SEC = 20.0      # after an alarm sound, stay quiet this long (new alerts are still saved
                           # and shown, just not sounded), so the speaker never beeps non-stop
 VIOLATION_TYPES = ["no_helmet", "no_vest", "zone", "fall"]
@@ -101,7 +104,7 @@ DRAW_STYLE = "labels"     # "labels": every box with its class name and confiden
                           #           missing PPE in red, people in blue, and "Attention!" on a violation
                           # "ids":    people with their tracking ID ("ID 3: no helmet")
 SHOW_IDS = False          # "labels" style: also show each worker's tracking ID
-LIVE_FPS = 5              # how often main.py saves the live frame (the web console streams it)
+LIVE_FPS = 15             # at most this many live frames a second for the web console (smooth video)
 LIVE_JPEG_QUALITY = 80    # smaller = smaller files, faster to save and stream
 LIVE_SHOW_ZONES = False   # draw zones into the live frame? The web console draws them itself;
                           # set True if you use the old Streamlit dashboard (dashboard.py)
@@ -128,6 +131,7 @@ EDITABLE = {
     "INSTANT_CONF": (float, 0.5, 1.0),         # 1.0 = never alert at once
     "ZONE_PERSIST_SEC": (float, 0.0, 10.0),
     "COOLDOWN_SEC": (float, 5.0, 3600.0),
+    "ALARM_REPEAT": (float, 1.0, 5.0),        # whole numbers only (the Settings field steps by 1)
     "ALARM_GAP_SEC": (float, 0.0, 600.0),
     "CONF": (float, 0.1, 0.95),
     "LANGS": (list, 1, len(LANG_NAMES)),      # 1 to 4 language codes, in playing order

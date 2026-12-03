@@ -24,3 +24,6 @@ runs/
 # Local settings from the web console (each laptop has its own)
 settings.json
 zones_meta.json
+
+# Mac
+.DS_Store
