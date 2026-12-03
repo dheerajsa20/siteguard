@@ -208,3 +208,13 @@ def test_helmet_wearer_is_not_flagged_when_the_helmet_drops_out(monkeypatch):
     with_helmet = det([HELMET_ON_HEAD], [VEST_ON_TORSO], persons=[tall])
     with_helmet["neg_classes"] = True
     assert run([with_helmet] * 50 + [no_helmet_seen()] * 40) == []
+
+
+def test_labels_show_the_helmet_not_seen_vote(monkeypatch):
+    """The video label must say 'no helmet' when the vote decided it, not only 'no vest'."""
+    monkeypatch.setattr(config, "PPE_RULE", "auto")
+    d = no_helmet_seen()
+    d["vests"] = []                                   # no vest either: the model sees the bare torso
+    d["no_vests"] = [(110, 200, 190, 300, 0.8)]
+    run([d] * 40)
+    assert rules.active_types()[7] == {"no_helmet", "no_vest"}

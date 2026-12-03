@@ -31,6 +31,7 @@ except Exception as e:                 # noqa: BLE001
 _first_seen = {}    # when the violation started
 _last_alert = {}    # when we last reported it
 _last_seen_id = {}  # track_id -> last time this worker was seen
+_active = {}        # track_id -> what is wrong with this worker in the latest check (for the labels)
 _last_hit = {}      # when the violation was last seen (short gaps do not restart its timer)
 _strong_run = {}    # checks in a row with a very sure "NO-helmet" / "NO-vest" box
 _absent_hist = {}   # (track_id, type) -> deque of (time, helmet/vest NOT seen) for the absence vote
@@ -237,12 +238,14 @@ def check(detections, frame, zones, now=None):
     lasted long enough and are not in cooldown."""
     now = time.time() if now is None else now
     current = current_violations(detections, frame, zones, now)
+    _active.clear()
     alerts = []
 
     for tid, info in current.items():
         _last_seen_id[tid] = now
         voted = _absence_vote(tid, info, now) - info["types"]
         info["types"] |= voted
+        _active[tid] = set(info["types"])
         for vtype in ("no_helmet", "no_vest", "zone", "fall"):
             key = (tid, vtype)
             if vtype not in info["types"]:
@@ -271,6 +274,12 @@ def check(detections, frame, zones, now=None):
     return alerts
 
 
+def active_types():
+    """{track_id: types} as the latest check() decided them, the "helmet not seen" vote included,
+    so the labels on the video say exactly what the alarms are about."""
+    return {tid: set(types) for tid, types in _active.items()}
+
+
 def zones_changed():
     """Call after loading new zones (forgets the prepared polygons)."""
     _poly_cache.clear()
@@ -279,7 +288,7 @@ def zones_changed():
 def reset():
     """Clear all state (used by tests and the self-test)."""
     for d in (_first_seen, _last_alert, _last_seen_id, _last_hit, _strong_run, _absent_hist, _worn_hist,
-              _poly_cache):
+              _active, _poly_cache):
         d.clear()
     if fall_module is not None and hasattr(fall_module, "reset"):
         fall_module.reset()
