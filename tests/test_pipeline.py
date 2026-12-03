@@ -244,3 +244,13 @@ def test_source_can_come_from_the_environment(video, sandbox, monkeypatch):
     monkeypatch.setattr(main, "open_source", lambda src: (seen.setdefault("src", src), real(src))[1])
     main.main(["--no-display", "--max-frames", "5"])
     assert seen["src"] == video
+
+
+def test_open_source_explains_missing_and_unreadable_files(tmp_path):
+    (tmp_path / "video-4.mp4").write_bytes(b"\x00" * 100)          # exists, but not a real video
+    with pytest.raises(SystemExit) as e:
+        main.open_source(str(tmp_path / "video4.mp4"))             # typo: missing dash
+    assert "not found" in str(e.value) and "video-4.mp4" in str(e.value)
+    with pytest.raises(SystemExit) as e:
+        main.open_source(str(tmp_path / "video-4.mp4"))
+    assert "could not be read" in str(e.value) and "convert_video.py" in str(e.value)

@@ -68,9 +68,30 @@ def open_source(src):
     os.environ.setdefault("OPENCV_FFMPEG_CAPTURE_OPTIONS", "rtsp_transport;tcp")
     cap = cv2.VideoCapture(int(src) if str(src).isdigit() else src)
     if not cap.isOpened():
-        raise SystemExit(f"Could not open video source: {source_label(src)}. Check the address, user name and "
-                         f"password, and that this laptop is on the same network as the camera.")
+        raise SystemExit(source_error(src, live))
     return cap, live
+
+
+def source_error(src, live):
+    """Why a source did not open, in words that fit it: a camera, a missing file, or a file OpenCV cannot read."""
+    name = source_label(src)
+    if live:
+        if str(src).isdigit():
+            return (f"Could not open {name}. Is a camera connected, and is it not in use by another app? "
+                    f"(Mac: System Settings > Privacy & Security > Camera: allow Terminal.)")
+        return (f"Could not open video source: {name}. Check the address, user name and password, "
+                f"and that this laptop is on the same network as the camera.")
+    if not os.path.exists(src):
+        folder = os.path.dirname(src) or "."
+        try:
+            videos = sorted(f for f in os.listdir(folder) if not f.startswith("."))
+        except OSError:
+            videos = []
+        found = f" Files in {folder}: {', '.join(videos)}" if videos else ""
+        return f"The video file was not found: {src}.{found}"
+    return (f"The video file {name} exists but could not be read. It may use a format OpenCV cannot "
+            f"decode (iPhone videos are often HEVC/H.265 or .mov). Convert it to H.264 MP4, e.g.: "
+            f"python scripts/convert_video.py \"{src}\"")
 
 
 def reopen_live(src, reader, cap):
