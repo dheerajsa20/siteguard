@@ -62,6 +62,7 @@ def sandbox(tmp_path, monkeypatch):
     monkeypatch.setattr(config, "AUDIO_DIR", str(tmp_path / "audio"))
     monkeypatch.setattr(config, "SOUND_ENABLED", True)
     monkeypatch.setattr(config, "ALARM_REPEAT", 1)          # one round per alarm, unless a test says otherwise
+    monkeypatch.setattr(config, "ALARM_GATHER_SEC", 0.1)
     monkeypatch.setattr(config, "TELEGRAM_RETRY_SEC", 3600)  # no automatic retries during tests
     monkeypatch.setitem(sys.modules, "pygame", fake_pygame())   # never play real sounds in tests
     db.close()
@@ -222,3 +223,32 @@ def test_alarm_is_played_three_times_and_the_mixer_is_closed_after(monkeypatch):
     assert FakeSound.played == one_round * 3
     assert state == {"open": 1, "closed": 1}
     assert alerts._sounds == {}
+
+
+def test_helmet_and_vest_together_make_one_alarm_naming_both(monkeypatch):
+    """No helmet AND no vest at the same moment: one alarm (siren once per round) that says both,
+    in each language, instead of two alarms played one after the other."""
+    make_placeholder_audio.main(["--out", config.AUDIO_DIR])
+    monkeypatch.setattr(config, "ALARM_REPEAT", 2)
+    monkeypatch.setattr(config, "ALARM_REPEAT_PAUSE", 0.05)
+    monkeypatch.setattr(FakeSound, "length", 0.05)
+    alerts.alert(violation("no_vest", tid=1), FRAME, "cam1")
+    alerts.alert(violation("no_helmet", tid=1), FRAME, "cam1")
+    alerts.alert(violation("no_helmet", tid=2), FRAME, "cam1")    # same kind, another worker: said once
+    one_round = ["siren"] + [f"{k}_{lang}" for lang in config.LANGS for k in ("helmet", "vest")]
+    assert wait_until(lambda: len(FakeSound.played) >= 2 * len(one_round) and not alerts.sound_busy())
+    assert FakeSound.played == one_round * 2
+
+
+def test_violation_during_an_alarm_joins_its_next_round(monkeypatch):
+    make_placeholder_audio.main(["--out", config.AUDIO_DIR])
+    monkeypatch.setattr(config, "ALARM_REPEAT", 2)
+    monkeypatch.setattr(config, "ALARM_REPEAT_PAUSE", 0.05)
+    monkeypatch.setattr(FakeSound, "length", 0.1)
+    alerts.alert(violation("zone", tid=1), FRAME, "cam1")
+    assert wait_until(lambda: "siren" in FakeSound.played)
+    alerts.alert(violation("fall", tid=2), FRAME, "cam1")         # found while round 1 plays
+    assert wait_until(lambda: not alerts.sound_busy())
+    first = ["siren"] + [f"zone_{lang}" for lang in config.LANGS]
+    second = ["siren"] + [f"{k}_{lang}" for lang in config.LANGS for k in ("fall", "zone")]   # fall first
+    assert FakeSound.played == first + second

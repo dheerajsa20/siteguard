@@ -63,6 +63,7 @@ AUDIO_DIR = "audio"       # siren.wav and {helmet,vest,zone,fall}_{lang}.wav
 SOUND_ENABLED = True      # False = no sound at all (e.g. in a quiet room)
 ALARM_REPEAT = 3          # play the siren + voice messages this many times per alarm (workers must not miss it)
 ALARM_REPEAT_PAUSE = 0.5  # seconds of silence between the repeats
+ALARM_GATHER_SEC = 0.6    # wait this long before an alarm, so violations found together are named in one alarm
 ALARM_GAP_SEC = 20.0      # after an alarm sound, stay quiet this long (new alerts are still saved
                           # and shown, just not sounded), so the speaker never beeps non-stop
 VIOLATION_TYPES = ["no_helmet", "no_vest", "zone", "fall"]

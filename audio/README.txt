@@ -45,5 +45,7 @@ Recording tips
 
 Test a clip:  python alerts.py   (plays the siren and the clips for one alert)
 
-Order of playback for one alert: siren, then the clip in each language of
-LANGS in config.py, in that order (now: Kannada, then Hindi).
+Order of playback for one alarm: siren, then the clip(s) in each language of
+LANGS in config.py, in that order (now: Kannada, then Hindi), all of it
+ALARM_REPEAT times (default 3). If several problems happen together, one alarm
+names all of them: siren, helmet_kn, vest_kn, helmet_hi, vest_hi.

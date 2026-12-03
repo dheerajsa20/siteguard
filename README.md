@@ -302,6 +302,9 @@ shown. The browser chime rings at most once every 15 s.
 
 **Each alarm plays 3 times**: siren, then every language, repeated **Play each alarm** times (Settings screen,
 `ALARM_REPEAT`, default 3) with a short pause, so workers do not miss it. Set it to 1 for a single round.
+Violations found together (a worker with no helmet **and** no vest) make **one** alarm that names both in each
+language ("helmet ... vest" in Kannada, then in Hindi), not two alarms one after the other. A violation found while
+an alarm plays joins its next round.
 
 **`venv\Scripts\activate` does not work**
 - In **cmd**: `venv\Scripts\activate` (or `venv\Scripts\activate.bat`).
