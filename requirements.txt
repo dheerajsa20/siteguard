@@ -12,5 +12,6 @@ streamlit-autorefresh>=1.0
 pandas>=2.0
 requests>=2.31
 python-dotenv>=1.0
+imageio-ffmpeg>=0.5      # converts phone voice recordings (scripts/import_voice_clips.py)
 pytest>=8.0
 httpx>=0.27              # used by the console tests (FastAPI TestClient)

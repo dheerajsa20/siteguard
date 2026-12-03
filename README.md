@@ -230,6 +230,9 @@ make a new dataset version and train again.
 `audio\` must contain `siren.wav` and `{helmet,vest,zone,fall}_{lang}.wav` for every language in `LANGS`
 (`config.py`). The placeholders from `scripts\make_placeholder_audio.py` are beeps. **Replace them with real
 recordings by native speakers**: the file names, phrases and recording tips are in `audio\README.txt`.
+Recorded on a phone? Rename the files to the clip names (`helmet_kn.m4a`, `vest_hi.mp3`, ...), put them in one
+folder and run `python scripts\import_voice_clips.py C:\path\to\folder`: it converts any phone format to WAV,
+cuts the silence at both ends and makes all clips equally loud. Then `python alerts.py` plays them.
 To add Tamil or Odia, record the four clips (`helmet_ta.wav`, ... / `helmet_or.wav`, ...) and add `"ta"` or `"or"`
 to `LANGS`. Test with `python alerts.py`.
 
