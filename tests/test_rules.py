@@ -62,7 +62,7 @@ def test_alert_only_after_persistence_and_once_per_cooldown():
 
 def test_short_violation_is_ignored():
     t = 1000.0
-    for _ in range(10):                     # 1 second without helmet
+    for _ in range(int(config.PERSIST_SEC * 10) - 3):     # a bit shorter than PERSIST_SEC without helmet
         assert rules.check(det([], [VEST_ON_TORSO]), None, [], t) == []
         t += 0.1
     for _ in range(40):                     # helmet back on
@@ -88,3 +88,61 @@ def test_absence_rule_for_models_without_negative_classes(monkeypatch):
     assert rules.current_violations(d)[7]["types"] == {"no_helmet", "no_vest"}
     monkeypatch.setattr(config, "PPE_RULE", "negative")          # forced
     assert rules.current_violations(d)[7]["types"] == set()
+
+
+BARE_HEAD = (130, 100, 170, 140)            # a "NO-helmet" box on worker 7's head
+
+
+def neg(conf):
+    d = det([], [VEST_ON_TORSO])
+    d["neg_classes"] = True
+    d["no_helmets"] = [(*BARE_HEAD, conf)]
+    return d
+
+
+def run(frames, t=1000.0, step=0.1):
+    """Feed detections (one per check, 10 checks a second); return (time since start, type) of alerts."""
+    fired = []
+    for i, d in enumerate(frames):
+        fired += [(round(i * step, 1), v["type"]) for v in rules.check(d, None, [], t + i * step)]
+    return fired
+
+
+def test_very_sure_bare_head_alerts_at_once(monkeypatch):
+    monkeypatch.setattr(config, "PPE_RULE", "auto")
+    assert run([neg(0.9)] * 5) == [(0.1, "no_helmet")]          # second check in a row: no waiting
+
+
+def test_one_sure_frame_alone_does_not_alert(monkeypatch):
+    monkeypatch.setattr(config, "PPE_RULE", "auto")
+    safe = det([HELMET_ON_HEAD], [VEST_ON_TORSO])
+    safe["neg_classes"] = True
+    assert run([neg(0.9), safe, neg(0.9), safe, neg(0.9)] + [safe] * 20) == []
+
+
+def test_less_sure_bare_head_waits_persist_sec(monkeypatch):
+    monkeypatch.setattr(config, "PPE_RULE", "auto")
+    fired = run([neg(0.65)] * 30)
+    assert [v for _, v in fired] == ["no_helmet"]
+    assert config.PERSIST_SEC - 0.05 <= fired[0][0] <= config.PERSIST_SEC + 0.15
+
+
+def test_flicker_does_not_restart_the_timer(monkeypatch):
+    """The detector loses the bare head every third check: still alerts after about PERSIST_SEC."""
+    monkeypatch.setattr(config, "PPE_RULE", "auto")
+    monkeypatch.setattr(config, "INSTANT_CONF", 1.0)            # only the timer
+    empty = det([], [VEST_ON_TORSO])
+    empty["neg_classes"] = True
+    frames = [empty if i % 3 == 2 else neg(0.65) for i in range(30)]
+    fired = run(frames)
+    assert [v for _, v in fired] == ["no_helmet"]
+    assert fired[0][0] <= config.PERSIST_SEC + 0.2
+
+
+def test_long_gap_restarts_the_timer(monkeypatch):
+    monkeypatch.setattr(config, "PPE_RULE", "auto")
+    empty = det([], [VEST_ON_TORSO])
+    empty["neg_classes"] = True
+    half = int(config.PERSIST_SEC * 10) - 2
+    gap = int(config.PPE_GAP_SEC * 10) + 3
+    assert run([neg(0.65)] * half + [empty] * gap + [neg(0.65)] * half) == []

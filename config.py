@@ -34,7 +34,10 @@ CLASS_MAP = {
 }
 
 # --- Rules (Dheeraj) -----------------------------------------------------
-PERSIST_SEC = 3.0         # a PPE violation must last this long before an alert
+PERSIST_SEC = 1.0         # a missing helmet / vest must be seen this long before an alert
+PPE_GAP_SEC = 0.7         # ...but the detector may lose it for this long without restarting that timer
+INSTANT_CONF = 0.75       # a "NO-helmet" / "NO-vest" box at least this sure alerts at once (no waiting)...
+INSTANT_FRAMES = 2        # ...once it is seen in this many checks in a row (one odd frame is not enough)
 ZONE_PERSIST_SEC = 0.5    # danger-zone entry must last this long
 COOLDOWN_SEC = 60.0       # do not alert the same worker for the same thing again within this time
 ALERT_SHOW_SEC = 5.0      # keep an alert's label (e.g. FALL) on the video for this long
@@ -122,6 +125,7 @@ SETTINGS_FILE = "settings.json"   # values changed in the console's Settings scr
 LANG_NAMES = {"kn": "Kannada", "hi": "Hindi", "ta": "Tamil", "or": "Odia"}
 EDITABLE = {
     "PERSIST_SEC": (float, 0.5, 30.0),
+    "INSTANT_CONF": (float, 0.5, 1.0),         # 1.0 = never alert at once
     "ZONE_PERSIST_SEC": (float, 0.0, 10.0),
     "COOLDOWN_SEC": (float, 5.0, 3600.0),
     "ALARM_GAP_SEC": (float, 0.0, 600.0),

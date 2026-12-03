@@ -222,6 +222,12 @@ is used. Models trained on Roboflow's construction-site-safety style datasets (c
 `NO-Construction-Hat`, `Safety-Vest`, `NO-Safety-Vest`, `Person`) work without changes: put the `.pt` file at
 `models\ppe.pt`. Only use weights and videos you have the right to use.
 
+**How fast the alarm comes:** when the model sees a bare head or a missing vest with at least `INSTANT_CONF` (0.75)
+confidence in two checks in a row, the alarm goes off **at once**. Less sure detections (and the "absence" rule)
+must last `PERSIST_SEC` (1 s); if the detector loses them for less than `PPE_GAP_SEC` (0.7 s), the time keeps
+running instead of starting again. Both are on the **Settings** screen (restart `run_console.bat` after saving).
+If a saved `settings.json` still says 3 seconds, change it there.
+
 More training data from our own cameras: `python scripts\extract_frames.py`, upload `frames\` to Roboflow, label,
 make a new dataset version and train again.
 
