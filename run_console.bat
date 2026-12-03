@@ -6,7 +6,9 @@ REM   2. starts the detector (main.py) in its own window (no video window: the c
 REM   3. starts the web console here and opens http://localhost:8000 in the browser
 REM Usage:  run_console.bat                    (the NEWEST video in videos\, in a loop; webcam if none)
 REM         run_console.bat videos\other.mp4   (that video, in a loop)
-REM         run_console.bat 0                  (webcam)
+REM         run_console.bat 0                  (webcam; 1 = a second, USB camera)
+REM         run_console.bat "rtsp://USER:PASSWORD@CAMERA-IP:554/..."   (live CCTV camera, in quotes)
+REM         run_console.bat "http://PHONE-IP:8080/video"               (phone camera, "IP Webcam" app)
 REM Stop: press Ctrl+C here, and close the "SiteGuard detector" window.
 cd /d "%~dp0"
 
@@ -38,17 +40,35 @@ if exist videos\*.mp4 (
 if "%SOURCE%"=="" set "SOURCE=0"
 
 :chosen
-set "LOOP=--loop"
-if "%SOURCE%"=="0" set "LOOP="
-if "%SOURCE%"=="1" set "LOOP="
-if not "%LOOP%"=="" if not exist "%SOURCE%" (
-    echo %SOURCE% not found. Give a video file, or 0 for the webcam: run_console.bat 0
-    pause
-    exit /b 1
-)
+REM A camera address can contain & and ? (and a password): it goes to main.py in SITEGUARD_SOURCE,
+REM never through a command line or a window title, and is never printed here.
+set "LIVE="
+if "%SOURCE%"=="0" set "LIVE=1"
+if "%SOURCE%"=="1" set "LIVE=1"
+if /i "%SOURCE:~0,7%"=="rtsp://" set "LIVE=1"
+if /i "%SOURCE:~0,7%"=="http://" set "LIVE=1"
+if /i "%SOURCE:~0,8%"=="https://" set "LIVE=1"
+set "SITEGUARD_SOURCE=%SOURCE%"
+if defined LIVE goto live
+if exist "%SOURCE%" goto video
+echo The video file was not found: "%SOURCE%"
+echo Give a video file, 0 for the webcam, or a camera address in quotes:
+echo    run_console.bat "rtsp://USER:PASSWORD@CAMERA-IP:554/..."
+pause
+exit /b 1
 
-echo Starting the detector on %SOURCE% ...
-start "SiteGuard detector" cmd /k "call venv\Scripts\activate.bat && python main.py --source "%SOURCE%" %LOOP% --no-display"
+:video
+set "LOOP=--loop"
+echo Starting the detector on "%SOURCE%" ...
+goto start
+
+:live
+set "LOOP="
+echo Starting the detector on the live camera ...
+echo (if the camera stream drops, the detector reconnects by itself)
+
+:start
+start "SiteGuard detector" cmd /k "call venv\Scripts\activate.bat && python main.py %LOOP% --no-display"
 echo Starting the web console (the browser opens by itself) ...
 python -m console
 echo.

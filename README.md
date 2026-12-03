@@ -43,6 +43,26 @@ Every time you open a new terminal, activate the venv first (see Troubleshooting
 venv\Scripts\activate
 ```
 
+## Live CCTV camera
+
+`run_console.bat` takes a live camera instead of a video file. The laptop must be on the **same network** as the
+camera (same Wi-Fi / switch as the camera or its recorder). Put the address in quotes:
+
+| Camera | Command |
+| --- | --- |
+| Laptop webcam (a USB camera is usually `1`) | `run_console.bat 0` |
+| Phone as a camera: Android app **IP Webcam**, tap *Start server*, use the address it shows | `run_console.bat "http://192.168.1.20:8080/video"` |
+| Hikvision camera or recorder (channel 1, main stream) | `run_console.bat "rtsp://admin:PASSWORD@192.168.1.64:554/Streaming/Channels/101"` |
+| Dahua / CP Plus | `run_console.bat "rtsp://admin:PASSWORD@192.168.1.108:554/cam/realmonitor?channel=1&subtype=0"` |
+| Other brands | the camera's manual or web page lists its "RTSP URL" |
+
+- For a slow laptop use the camera's smaller second stream: Hikvision `.../Channels/102`, Dahua `subtype=1`.
+- A password with `@`, `:` or `#` must be written as `%40`, `%3A`, `%23` in the address.
+- Test the address first in **VLC** (Media -> Open Network Stream). If VLC shows the picture, SiteGuard can read it.
+- The Live view title shows `cam1 · IP camera 192.168.1.64` (never the password). If the stream drops (Wi-Fi blip,
+  camera reboot), the detector reconnects by itself every 2 seconds.
+- Draw the danger zones again for the camera's view (Zones screen).
+
 ## Web console
 
 `python -m console` (or `run_console.bat`, which also starts the detector) serves the console at

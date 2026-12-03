@@ -183,7 +183,9 @@ def test_only_one_detector_runs_and_it_says_what_it_plays(video, sandbox, monkey
     main.main(["--source", video, "--no-display", "--max-frames", "30"])
     assert seen["source"] == "synthetic.mp4" and seen["camera"] == "cam1"
     assert not os.path.exists(os.path.join(state, "detector.json"))      # removed on exit
-    assert main.source_label("rtsp://user:secret@10.0.0.5/stream") == "IP camera"
+    assert main.source_label("rtsp://user:secret@10.0.0.5/stream") == "IP camera 10.0.0.5"
+    assert main.source_label("rtsp://admin:p@ss@10.0.0.6:554/cam/realmonitor?channel=1&subtype=0") == "IP camera 10.0.0.6"
+    assert main.source_label("0") == "webcam 0"
 
 
 def test_realtime_plays_at_video_speed(video, sandbox):
@@ -205,3 +207,40 @@ def test_label_style_names_classes_and_shows_attention():
     red = (calm[:, :, 2] > 200) & (calm[:, :, 0] < 60) & (calm[:, :, 1] < 60)
     assert red.sum() == 0                              # nothing wrong: no red at all
     assert cv2.mean(calm)[0] != cv2.mean(frame)[0]     # but the worker box was drawn
+
+
+def test_live_camera_reconnects_after_the_stream_drops(monkeypatch):
+    """A CCTV stream that stops (Wi-Fi blip, camera reboot) is opened again instead of
+    stopping the detector."""
+    opened = []
+
+    class Cap:
+        def __init__(self, n):
+            self.n = n
+
+        def read(self):
+            return False, None                       # the stream has stopped
+
+        def release(self):
+            pass
+
+    def fake_open(src):
+        opened.append(src)
+        if len(opened) < 2:
+            raise SystemExit("camera still offline")
+        return Cap(len(opened)), True
+    monkeypatch.setattr(main, "open_source", fake_open)
+    monkeypatch.setattr(main.time, "sleep", lambda s: None)
+    old = main.LatestFrameReader(Cap(0))
+    reader, cap = main.reopen_live("rtsp://u:p@10.0.0.5/s", old, Cap(0))
+    assert old.stopped and len(opened) == 2 and cap.n == 2
+    reader.stop()
+
+
+def test_source_can_come_from_the_environment(video, sandbox, monkeypatch):
+    seen = {}
+    monkeypatch.setenv("SITEGUARD_SOURCE", video)
+    real = main.open_source
+    monkeypatch.setattr(main, "open_source", lambda src: (seen.setdefault("src", src), real(src))[1])
+    main.main(["--no-display", "--max-frames", "5"])
+    assert seen["src"] == video
