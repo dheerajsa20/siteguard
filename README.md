@@ -1,47 +1,112 @@
 # SiteGuard
 
-AI safety monitoring for construction sites. SiteGuard watches CCTV or webcam video and:
+**Watches a construction site camera and shouts (in Kannada and Hindi) when a worker is missing a helmet or vest, walks into a danger zone, or falls.**
 
-- detects workers **without a helmet or safety vest** (YOLOv8n fine-tuned on a PPE dataset)
-- raises an alarm when a worker's **feet enter a danger zone** drawn by the supervisor
-- detects **falls** (MediaPipe Pose body angle, with a box-shape backup signal)
-- plays **voice alerts** in the worker's language (Kannada and Hindi now, Tamil and Odia later)
-- saves every violation to **SQLite with a snapshot**, and sends a **Telegram photo** to the supervisor's phone (missing helmet or vest, danger zone, fall)
-- shows everything in a **web console** for the supervisor (live video, incident feed, daily safety score,
-  incident workflow, zone editor, reports); a simple **Streamlit dashboard** remains as a fallback
+![SiteGuard web console, overview screen](docs/screenshots/overview-dark-1920x1080.png)
 
-It runs offline on a normal Windows laptop. Only Telegram needs internet, and without internet it
-keeps working silently (failed messages are retried later).
+Picture a site supervisor with forty workers and one pair of eyes. They can't watch everyone all day, and the worker who took off his helmet ten minutes ago won't read an English warning on a screen anyway. That gap is what we wanted to close. SiteGuard runs on an ordinary Windows laptop connected to the site's CCTV. It catches the violations as they happen, plays a spoken alarm in the workers' own language, and sends the supervisor a photo on Telegram.
+
+It's a team project from five of us, and we showed it at **Protatva'26**.
+
+## What it does
+
+- **PPE check:** flags workers without a helmet or safety vest, using a YOLOv8n model fine-tuned on a PPE dataset (`models/ppe.pt`)
+- **Danger zones:** the supervisor draws polygons on the camera picture, and an alert fires when a worker's *feet* enter one
+- **Fall detection:** body angle from MediaPipe Pose, with the bounding box shape as a backup signal
+- **Voice alarms:** a siren, then the warning in Kannada and Hindi (Tamil and Odia are just a recording away). A worker missing both helmet and vest gets one alarm that names both
+- **Telegram:** a snapshot of each violation goes to the supervisor's phone. Without internet, failed sends wait in a queue and are retried every 60 s
+- **Incident log:** every violation is saved to SQLite with a snapshot
+- **Web console:** live view, incident feed, a daily safety score, an Acknowledge/Resolve workflow for each incident, a zone editor, printable daily reports and settings
+
+Everything except Telegram works offline.
+
+## How it works
 
 ```
-camera/video -> detector.detect() -> rules.check() -> alerts.alert() -> snapshot + database row
-                  (YOLO + ByteTrack)    (PPE, zone,        |               + voice alert (speaker)
-                                         fall.is_fallen)   |               + Telegram (zone, fall)
-                                                           v
-      web console (python -m console) and dashboard.py read siteguard.db and snapshots/latest.jpg
+camera / video / RTSP
+        │
+        ▼
+detector.detect()   YOLOv8 + ByteTrack: people, helmets, vests, each person with a track ID
+        │
+        ▼
+rules.check()       PPE, danger zone (feet point in polygon), fall.is_fallen()
+        │           + timers, voting and cooldown so one bad frame never rings the alarm
+        ▼
+alerts.alert()  ──▶ snapshot + SQLite row ──▶ web console (python -m console)
+        │
+        ├──▶ voice alarm on the laptop speaker
+        └──▶ Telegram photo (with retry queue)
 ```
 
-All settings (thresholds, languages, paths, class names, colours) are in `config.py`.
+The five modules talk through a fixed contract (`detector.detect(frame)`, `rules.check(detections, frame, zones, now)`, `alerts.alert(violation, frame, camera)` and so on). That let five people work in parallel without breaking each other's code. All the thresholds, languages and paths live in `config.py`.
+
+### My part: turning detections into alarms you can trust
+
+I wrote `main.py` (the main loop), `rules.py` (the rules engine), `draw_zones.py` and `config.py`. The hard part wasn't detecting a helmet. It was deciding when a missing one is real, because the model flickers. A helmet disappears for three frames when a worker bends over, and a raw detector would ring the alarm every few seconds. Nobody keeps an alarm switched on after a day of that.
+
+So `rules.py` doesn't trust any single frame:
+
+- A missing helmet or vest has to persist for `PERSIST_SEC` (1 s) before it counts. If the detector loses it for under `PPE_GAP_SEC` (0.7 s), the timer keeps running instead of restarting.
+- When the model is very sure (a bare head at ≥ 0.75 confidence, two checks in a row), the alarm fires at once. No point making a clear violation wait.
+- Head scarves and cloth caps were a real problem: to the model they're neither a helmet nor a bare head, so those workers never got flagged. I added an "absence vote". A worker big enough to judge, with no sign of a helmet in 80% of checks over 2.5 s, is flagged. Someone whose helmet was clearly seen recently is never flagged just because the camera lost it for a moment.
+- Each worker gets at most one alert per violation type every 60 s (`COOLDOWN_SEC`).
+- Danger-zone entry uses the bottom-centre of the person's box (their feet), not the box itself. A worker standing *next to* a zone with an arm over it isn't inside it.
+
+`draw_zones.py` lets you click out zone polygons on a frame from the video, or on a photo taken from the camera position. Later we added a zone editor to the web console, which writes the same `zones.json`.
+
+## Running it (Windows)
+
+1. Install **Python 3.11** from python.org and tick *Add Python to PATH*.
+2. Run `setup.bat`. It needs internet once: it creates the venv, installs `requirements.txt`, downloads the YOLO and pose models, makes placeholder sounds and runs a health check.
+3. Put a video in `videos\`.
+4. Run `run_console.bat`. It starts the detector on the newest video in `videos\` (looping) and opens the console at http://localhost:8000.
+5. Draw your danger zones on the **Zones** screen. They apply within a second.
+
+Other sources:
+
+```
+run_console.bat videos\other.mp4
+run_console.bat 0                                                    # laptop webcam
+run_console.bat "rtsp://admin:PASSWORD@192.168.1.64:554/Streaming/Channels/101"   # Hikvision camera
+```
+
+Without the console, `python main.py --source videos\demo.mp4` shows the annotated video in a window (`--loop`, `--save out.mp4` and `--no-display` work too).
+
+To demo the console with no camera, `python scripts\fake_data.py` adds sample incidents (marked "Sample"), and `--clear` removes them.
+
+### Tests
+
+```
+python -m pytest tests -q
+```
+
+The tests need no camera, speaker or internet. `tests/fake_detector.py` stands in for YOLO, and `scripts/make_test_video.py` generates a synthetic clip. `python config.py` is a health check that reports on packages, models, voice clips, zones and `.env`.
+
+## Team
+
+| Who | What they built |
+| --- | --- |
+| Dheeraj | `main.py`, `rules.py`, `draw_zones.py`, `config.py`: main loop, rules engine, zones |
+| Vedh | `detector.py`, PPE model training notebook, benchmark and evaluation scripts |
+| Yashwanth ([@Yashwanth-devspec](https://github.com/Yashwanth-devspec)) | `alerts.py`, `db.py`, voice clips, Telegram, alert stress test |
+| Shashank | `dashboard.py` (Streamlit fallback), sample data script |
+| Shantanu | `fall.py`: fall detection |
+
+The web console and the tests were shared work.
+
+## Known limitations and what's next
+
+- Fall detection has only been tested on synthetic sequences and staged falls. It needs proper testing with people actually falling (onto a mattress), and some camera angles still misfire. It can be switched off on the Settings screen.
+- The voice clips in the repo are placeholders. Real recordings from native speakers go in `audio\` (see *Voice clips* below).
+- There's no login on the console. Keep it on `127.0.0.1`, or only use `--host 0.0.0.0` on a trusted network.
+- It runs one camera per detector process. Several cameras would need a process per camera and a camera picker in the console.
+- On a CPU-only laptop, frame rate is the main constraint. `scripts\bench.py` measures it, and `FRAME_SKIP` / `IMGSZ` in `config.py` trade accuracy for speed.
 
 ---
 
-## Quick start (Windows)
+# Reference
 
-1. Install **Python 3.11** from [python.org](https://www.python.org/downloads/) and tick **"Add Python to PATH"**.
-2. Open the project folder in a terminal and run **`setup.bat`** (needs internet once: packages, models, placeholder sounds).
-3. Put the demo video(s) in the `videos\` folder.
-4. Run **`run_console.bat`**: it closes any SiteGuard detector or console still running from before, starts the
-   detector on the **newest** video in `videos\` (in a loop) and opens the web console
-   at http://localhost:8000. To play another video: `run_console.bat videos\other.mp4`. The **Live view** title
-   shows which file is playing (e.g. `cam1 · other.mp4`). Draw the danger zones on the **Zones** screen; they apply
-   within a second.
-5. Fallback: `run_demo.bat` starts the older Streamlit dashboard instead.
-
-Every time you open a new terminal, activate the venv first (see Troubleshooting for PowerShell):
-
-```
-venv\Scripts\activate
-```
+Everything below is the detailed manual we used while building and demoing SiteGuard.
 
 ## Live CCTV camera
 
@@ -70,13 +135,13 @@ http://localhost:8000 and opens the browser. It works fully offline: the font an
 `console/static/`. It only reads the database, snapshots and live frame that `main.py` writes, so it does not
 slow detection down. The supervisor's actions (incident status, zones, settings) are the only things it writes.
 
-| Screen | What it shows | Screenshot |
-| --- | --- | --- |
-| **Overview** | Safety score and today's counts with the change vs yesterday, live camera with zone overlay, live incident feed, violations per hour by type. A critical incident (zone entry, fall) shows a pop-up with the snapshot, outlines the live panel in red and, if sound is on, plays a chime in the browser. | `docs/screenshots/overview-dark-1920x1080.png` |
-| **Incidents** | Filterable, sortable table (type, status, date range, worker search; camera from the top bar) with pages. Click a row for the detail drawer: large snapshot, details, Acknowledge / Resolve with a note, previous / next. | `docs/screenshots/incidents-*.png`, `drawer-*.png` |
-| **Zones** | The current camera picture: draw, move, edit, name and delete danger-zone polygons, then save. Replaces `draw_zones.py` for normal use (the script still works). | `docs/screenshots/zones-*.png` |
-| **Reports** | Daily summary for a date (score, counts, statuses, timeline, top risks, snapshots); Print / save as PDF, Download CSV. | `docs/screenshots/reports-*.png` |
-| **Settings** | Seconds before alarms, cooldown, confidence, voice languages and their order, Telegram on/off (the token stays in `.env` and is never shown). Saved in `settings.json`; they apply the next time `main.py` starts. | `docs/screenshots/settings-*.png` |
+| Screen | What it shows |
+| --- | --- |
+| **Overview** | Safety score and today's counts with the change vs yesterday, live camera with zone overlay, live incident feed, violations per hour by type. A critical incident (zone entry, fall) shows a pop-up with the snapshot, outlines the live panel in red and, if sound is on, plays a chime in the browser. |
+| **Incidents** | Filterable, sortable table (type, status, date range, worker search; camera from the top bar) with pages. Click a row for the detail drawer: large snapshot, details, Acknowledge / Resolve with a note, previous / next. |
+| **Zones** | The current camera picture: draw, move, edit, name and delete danger-zone polygons, then save. Replaces `draw_zones.py` for normal use (the script still works). |
+| **Reports** | Daily summary for a date (score, counts, statuses, timeline, top risks, snapshots); Print / save as PDF, Download CSV. |
+| **Settings** | Seconds before alarms, cooldown, confidence, voice languages and their order, Telegram on/off (the token stays in `.env` and is never shown). Saved in `settings.json`; they apply the next time `main.py` starts. |
 
 Top bar: camera, date, light/dark theme
 (remembered), alert chime on/off. If the console server cannot be reached, a banner says so.
@@ -139,8 +204,6 @@ python fall.py
 `python fall.py` must print `Pose backend: solutions` or `Pose backend: tasks`. On Python 3.11/3.12 you can also
 install the classic MediaPipe, which needs no model file: `pip install "mediapipe==0.10.21"`.
 The first run of the classic version downloads a small model, so run `python fall.py` once with internet.
-
----
 
 ## How to run each part
 
@@ -267,26 +330,6 @@ their sound is skipped, so alarms never pile up. `SOUND_ENABLED = False` in `con
 
 The types in `TELEGRAM_TYPES` are sent: all four by default (missing helmet, missing vest, danger zone, fall), each worker at most once per `COOLDOWN_SEC` for the same thing. Choose them on the **Settings** screen (Phone alerts). Without `.env` or internet, SiteGuard prints one message
 and continues; failed photos are kept (at most 20) and retried every 60 seconds.
-
-## Who owns what
-
-| File | Owner | State |
-| --- | --- | --- |
-| `main.py`, `rules.py`, `draw_zones.py`, `config.py` | Dheeraj | Done, tested: `--loop`, `--save`, legend; zones from video or photo; health check |
-| `detector.py`, `notebooks/train_ppe.ipynb`, `scripts/bench.py`, `scripts/evaluate.py`, `scripts/extract_frames.py` | Vedh | Done, tested with stock `yolov8n.pt`. **Needs the trained `models/ppe.pt`** |
-| `alerts.py`, `db.py`, `scripts/make_placeholder_audio.py`, `scripts/stress_alerts.py`, `audio/` | Yashwanth | Done, tested. **Needs real voice recordings and the Telegram token** |
-| `dashboard.py`, `.streamlit/config.toml`, `scripts/fake_data.py` | Shashank | Done, tested headless |
-| `fall.py` | Shantanu | Done, tested on synthetic sequences. **Needs testing with real people falling (on a mattress!)** |
-| `console/` (web console: `server.py`, `data.py`, `static/`), `run_console.bat` | team: choose an owner | Done, backend tested with TestClient, screens checked in a headless browser |
-| `tests/`, `scripts/make_test_video.py`, `run_demo.bat`, `setup.bat` | everyone | Run the tests before every commit |
-
-Keep the function names, arguments and return formats exactly as they are (the shared contract):
-`detector.detect(frame)`, `fall.is_fallen(track_id, person_crop)`, `rules.check(detections, frame, zones, now)`,
-`alerts.alert(violation, frame, camera)`, `db.log_violation(ts, camera, track_id, vtype, snapshot_path)`.
-Test videos go in `videos\` (shared on Google Drive, not GitHub). Never commit `.env`, videos, snapshots,
-`*.db` or `models\*.pt`.
-
----
 
 ## Troubleshooting
 
