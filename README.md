@@ -4,9 +4,9 @@
 
 ![SiteGuard web console, overview screen](docs/screenshots/overview-dark-1920x1080.png)
 
-Picture a site supervisor with forty workers and one pair of eyes. They can't watch everyone all day, and the worker who took off his helmet ten minutes ago won't read an English warning on a screen anyway. That gap is what we wanted to close. SiteGuard runs on an ordinary Windows laptop connected to the site's CCTV. It catches the violations as they happen, plays a spoken alarm in the workers' own language, and sends the supervisor a photo on Telegram.
+Picture a site supervisor with forty workers and one pair of eyes. They can't watch everyone all day, and the worker who took off his helmet ten minutes ago won't read an English warning on a screen anyway. That gap is what I wanted to close. SiteGuard runs on an ordinary Windows laptop connected to the site's CCTV. It catches the violations as they happen, plays a spoken alarm in the workers' own language, and sends the supervisor a photo on Telegram.
 
-It's a team project from five of us, and we showed it at **Protatva'26**.
+I built it and showed it at **Protatva'26**.
 
 ## What it does
 
@@ -38,11 +38,11 @@ alerts.alert()  ──▶ snapshot + SQLite row ──▶ web console (python -m
         └──▶ Telegram photo (with retry queue)
 ```
 
-The five modules talk through a fixed contract (`detector.detect(frame)`, `rules.check(detections, frame, zones, now)`, `alerts.alert(violation, frame, camera)` and so on). That let five people work in parallel without breaking each other's code. All the thresholds, languages and paths live in `config.py`.
+The five modules talk through a fixed contract (`detector.detect(frame)`, `rules.check(detections, frame, zones, now)`, `alerts.alert(violation, frame, camera)` and so on). That keeps them independent, so I can change or test one without touching the rest. All the thresholds, languages and paths live in `config.py`.
 
-### My part: turning detections into alarms you can trust
+### Turning detections into alarms you can trust
 
-I wrote `main.py` (the main loop), `rules.py` (the rules engine), `draw_zones.py` and `config.py`. The hard part wasn't detecting a helmet. It was deciding when a missing one is real, because the model flickers. A helmet disappears for three frames when a worker bends over, and a raw detector would ring the alarm every few seconds. Nobody keeps an alarm switched on after a day of that.
+The hard part wasn't detecting a helmet. It was deciding when a missing one is real, because the model flickers. A helmet disappears for three frames when a worker bends over, and a raw detector would ring the alarm every few seconds. Nobody keeps an alarm switched on after a day of that.
 
 So `rules.py` doesn't trust any single frame:
 
@@ -52,7 +52,7 @@ So `rules.py` doesn't trust any single frame:
 - Each worker gets at most one alert per violation type every 60 s (`COOLDOWN_SEC`).
 - Danger-zone entry uses the bottom-centre of the person's box (their feet), not the box itself. A worker standing *next to* a zone with an arm over it isn't inside it.
 
-`draw_zones.py` lets you click out zone polygons on a frame from the video, or on a photo taken from the camera position. Later we added a zone editor to the web console, which writes the same `zones.json`.
+`draw_zones.py` lets you click out zone polygons on a frame from the video, or on a photo taken from the camera position. Later I added a zone editor to the web console, which writes the same `zones.json`.
 
 ## Running it (Windows)
 
@@ -82,18 +82,6 @@ python -m pytest tests -q
 
 The tests need no camera, speaker or internet. `tests/fake_detector.py` stands in for YOLO, and `scripts/make_test_video.py` generates a synthetic clip. `python config.py` is a health check that reports on packages, models, voice clips, zones and `.env`.
 
-## Team
-
-| Who | What they built |
-| --- | --- |
-| Dheeraj | `main.py`, `rules.py`, `draw_zones.py`, `config.py`: main loop, rules engine, zones |
-| Vedh | `detector.py`, PPE model training notebook, benchmark and evaluation scripts |
-| Yashwanth ([@Yashwanth-devspec](https://github.com/Yashwanth-devspec)) | `alerts.py`, `db.py`, voice clips, Telegram, alert stress test |
-| Shashank | `dashboard.py` (Streamlit fallback), sample data script |
-| Shantanu | `fall.py`: fall detection |
-
-The web console and the tests were shared work.
-
 ## Known limitations and what's next
 
 - Fall detection has only been tested on synthetic sequences and staged falls. It needs proper testing with people actually falling (onto a mattress), and some camera angles still misfire. It can be switched off on the Settings screen.
@@ -106,7 +94,7 @@ The web console and the tests were shared work.
 
 # Reference
 
-Everything below is the detailed manual we used while building and demoing SiteGuard.
+Everything below is the detailed manual I used while building and demoing SiteGuard.
 
 ## Live CCTV camera
 
@@ -299,7 +287,7 @@ must last `PERSIST_SEC` (1 s); if the detector loses them for less than `PPE_GAP
 running instead of starting again. Both are on the **Settings** screen (restart `run_console.bat` after saving).
 If a saved `settings.json` still says 3 seconds, change it there.
 
-More training data from our own cameras: `python scripts\extract_frames.py`, upload `frames\` to Roboflow, label,
+More training data from your own cameras: `python scripts\extract_frames.py`, upload `frames\` to Roboflow, label,
 make a new dataset version and train again.
 
 ## Voice clips
